@@ -81,4 +81,3 @@ legend { padding: 0 0 10px; font-size: 1.05rem; }
   to { transform: translateY(-110vh) rotate(16deg) scale(.4); }
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-footer { text-align: center; padding: 30px 16px 0; }

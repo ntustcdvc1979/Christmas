@@ -8,6 +8,7 @@ const C = {
 };
 const FONT = "'Huninn','PingFang TC','Microsoft JhengHei',sans-serif";
 const TREE = { base: 2.5, top: 9.6, r: 3.35 };
+const ORBIT = 0.07;   // 鏡頭自動環繞的速度，大約一分半一圈
 const rand = (a, b) => a + Math.random() * (b - a);
 const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const back = (t) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
@@ -115,6 +116,7 @@ function makeTree(bulbs) {
   const trunk = inked(new THREE.CylinderGeometry(0.5, 0.66, 2.6, 20), toon(C.trunk));
   trunk.position.y = 1.2;
   tree.add(trunk);
+  tree.userData.solid = [trunk];   // 會擋住後方東西的部分，點擊判斷用
 
   const layers = 6;
   for (let i = 0; i < layers; i++) {
@@ -124,6 +126,7 @@ function makeTree(bulbs) {
     const layer = inked(skirt(r, h, 11 - i, i * 0.9), toon(i % 2 ? C.green : 0x357c45, { side: THREE.DoubleSide }));
     layer.position.y = TREE.base + t * (TREE.top - TREE.base) * 0.94;
     tree.add(layer);
+    tree.userData.solid.push(layer);
   }
 
   // 黃色彩帶和燈泡
@@ -225,23 +228,31 @@ function sky() {
   l.addColorStop(1, '#a583a8');
   g.fillStyle = l;
   g.fillRect(0, 0, 1024, 576);
-  for (let i = 0; i < 130; i++) {
-    g.globalAlpha = rand(0.25, 0.85);
-    g.fillStyle = '#fff6d8';
-    g.beginPath();
-    g.arc(rand(0, 1024), rand(0, 330), rand(0.5, 1.5), 0, 7);
-    g.fill();
-  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+// 環繞場景的星星，鏡頭轉動時夜空才會跟著移動
+function stars() {
+  const pos = [];
+  for (let i = 0; i < 700; i++) {
+    const a = rand(0, Math.PI * 2);
+    const h = rand(0.02, 0.45);
+    pos.push(Math.sin(a) * Math.cos(h) * 75, Math.sin(h) * 75, Math.cos(a) * Math.cos(h) * 75);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xfff6d8, size: 0.32, map: flake, transparent: true, opacity: 0.8, depthWrite: false,
+  }));
 }
 
 function snow(count) {
   const pos = new Float32Array(count * 3);
   const seed = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
-    pos.set([rand(-17, 17), rand(0, 17), rand(-12, 13)], i * 3);
+    pos.set([rand(-17, 17), rand(0, 17), rand(-17, 17)], i * 3);
     seed.set([rand(0, 6.28), rand(0.5, 1.25)], i * 2);
   }
   const geo = new THREE.BufferGeometry();
@@ -415,9 +426,8 @@ export class TreeScene {
     this.tags = new Map();
 
     this.scene.add(new THREE.HemisphereLight(0xdfe6ff, 0xffc890, 1.5));
-    const key = new THREE.DirectionalLight(0xfff1d6, 2.3);
-    key.position.set(-5, 10, 9);
-    this.scene.add(key);
+    this.key = new THREE.DirectionalLight(0xfff1d6, 2.3);
+    this.scene.add(this.key, stars());
 
     this.tree = makeTree(this.bulbs);
     this.scene.add(this.tree);
@@ -427,54 +437,66 @@ export class TreeScene {
     // 光暈固定在星星後面，不跟著轉，避免穿過星星讓某個角突然變亮
     this.starGlow = glow(5, 0.8);
     this.starGlow.material.map = starlight;
-    this.starGlow.position.set(0, TREE.top + 0.95, -1.2);
     this.scene.add(this.starGlow);
 
-    const halo = glow(15, 0.5);
-    halo.position.set(0, 4.4, -3.5);
-    this.scene.add(halo);
+    this.halo = glow(15, 0.5);
+    this.scene.add(this.halo);
 
-    // 雪地與遠方的山丘、小樹
+    // 雪地，以及環繞四周的山丘和小樹
     const ground = new THREE.Mesh(new THREE.SphereGeometry(60, 64, 32), toon(C.snow));
     ground.position.set(0, -60, 0);
     this.scene.add(ground);
-    for (const [x, z, r, col] of [[-13, -15, 9, 0xb9c4ec], [12, -17, 10, 0xaab6e6], [1, -23, 13, 0x8f9dd6]]) {
-      const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 24), new THREE.MeshBasicMaterial({ color: col }));
-      hill.position.set(x, -r * 0.82 - 1.4, z);
-      hill.scale.x = 1.5;
+    const tints = [0xb9c4ec, 0x8f9dd6, 0xaab6e6];
+    const hills = [];
+    for (let i = 0; i < 9; i++) {
+      const a = ((i + rand(-0.15, 0.15)) / 9) * Math.PI * 2;
+      const r = 15 + (i % 3) * 2;
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 24), new THREE.MeshBasicMaterial({ color: tints[i % 3] }));
+      hill.position.set(Math.sin(a) * 38, -r - 0.8 + (i % 3) * 0.5, Math.cos(a) * 38);
+      hill.scale.set(1.35, 1, 1.35);
+      hills.push({ p: hill.position, r });
       this.scene.add(hill);
     }
-    for (const [x, z, s] of [[-8.6, -6, 1.25], [-11, -8, 1.6], [-6.5, -9, 1], [8.8, -6.5, 1.35], [11.4, -9, 1.7], [6.6, -9.5, 1.05]]) {
-      const p = smallPine(s);
-      p.position.set(x, -0.5 - (x * x + z * z) / 130, z);
+    // 小樹種在鏡頭軌道的外側，轉到哪裡都不會擋在聖誕樹前面
+    for (let i = 0; i < 16; i++) {
+      const a = ((i + rand(-0.25, 0.25)) / 16) * Math.PI * 2;
+      const r = rand(28, 31);
+      const p = smallPine(rand(1.3, 2.2));
+      const x = Math.sin(a) * r;
+      const z = Math.cos(a) * r;
+      // 站在山坡表面；沒有山坡的地方放在地平線附近
+      const y = Math.max(-5.2, ...hills.map((h) => h.p.y + Math.sqrt(Math.max(0, h.r ** 2 - ((x - h.p.x) ** 2 + (z - h.p.z) ** 2) / 1.82))));
+      p.position.set(x, y - 0.8, z);
       this.scene.add(p);
     }
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(17, 12), new THREE.MeshBasicMaterial({
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(17, 17), new THREE.MeshBasicMaterial({
       map: warm, transparent: true, opacity: 0.6, depthWrite: false,
     }));
     pool.rotation.x = -Math.PI / 2;
-    pool.position.set(0, 0.08, 1.2);
+    pool.position.set(0, 0.08, 0);
     this.scene.add(pool);
 
     // 還沒有人登記時，先擺幾個裝飾禮物盒
     this.decor = new THREE.Group();
     this.scene.add(this.decor);
-    [[-2.5, 1.6, 1.15, 0.95, C.red, C.gold], [2.6, 1.5, 1.3, 1, 0x357c45, C.red], [-1.1, 2.5, 0.9, 0.75, C.gold, C.red],
-      [1.1, 2.7, 1, 0.65, C.cream, 0x357c45], [-3.9, 0.7, 0.95, 1.3, 0x357c45, C.gold], [4, 0.6, 0.9, 1.15, C.red, C.cream],
-      [0, 1.7, 1, 1.15, 0x5670b8, C.cream]].forEach(([x, z, w, h, a, b], i) => {
-      const box = makeBox(w, h, a, b);
-      box.position.set(x, -(x * x + z * z) / 120, z);
-      box.rotation.y = i * 0.7 + 0.3;
+    [[1.15, 0.95, C.red, C.gold], [1.3, 1, 0x357c45, C.red], [0.9, 0.75, C.gold, C.red], [1, 0.65, C.cream, 0x357c45],
+      [0.95, 1.3, 0x357c45, C.gold], [0.9, 1.15, C.red, C.cream], [1, 1.15, 0x5670b8, C.cream],
+      [1.2, 0.8, C.gold, 0x357c45], [1, 1.1, C.red, C.gold]].forEach(([bw, bh, a, b], i) => {
+      const box = makeBox(bw, bh, a, b);
+      const at = (i / 9) * Math.PI * 2 + 0.2;
+      const r = 2.9 + (i % 2) * 0.7;
+      box.position.set(Math.sin(at) * r, -(r * r) / 120, Math.cos(at) * r);
+      box.rotation.y = at + 0.3;
       this.decor.add(box);
     });
 
     this.snow = snow(1100);
     this.scene.add(this.snow);
 
-    this.yaw = 0;          // 樹的水平角度
-    this.spin = 0.09;      // 目前轉速，放開後會慢慢回到自動旋轉
-    this.pitch = 0;        // 鏡頭高低
-    this.touched = -99;
+    this.lanes = [[]];     // 禮物圍著樹的順序，一層一個陣列；第二層的空位是 null
+    this.start = 0;        // 第一個禮物的方位
+    this.azimuth = 0;      // 鏡頭繞著樹的水平角度
+    this.spin = ORBIT;     // 目前轉速，放開後會慢慢回到自動環繞
     this.control(canvas);
 
     this.resize();
@@ -498,22 +520,19 @@ export class TreeScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.time += dt;
     if (!this.drag) {
-      this.spin += (0.09 - this.spin) * Math.min(1, dt * 1.1);
-      this.yaw += this.spin * dt;
-      // 一陣子沒人操作就回到預設視角，樹下的禮物才會完整入鏡
-      if (t - this.touched > 6) this.pitch += (0 - this.pitch) * Math.min(1, dt * 1.2);
+      this.spin += (ORBIT - this.spin) * Math.min(1, dt * 1.1);
+      this.azimuth += this.spin * dt;
     }
-    const p = this.pitch;
-    const far = this.dist * (1 + 0.25 * Math.max(0, p));
-    const aim = 4.95 - 2 * Math.max(0, p);
-    this.camera.position.set(
-      Math.sin(t * 0.11) * 0.7,
-      aim + 0.15 + Math.sin(p) * far + Math.sin(t * 0.17) * 0.15,
-      Math.cos(p) * far,
-    );
-    this.camera.lookAt(0, aim, 0);
-    this.tree.rotation.y = this.yaw;
-    this.star.rotation.y = Math.sin(t * 0.7) * 0.45;
+    // 只有水平環繞，高度固定；樹和禮物都不動，是鏡頭在走
+    const a = this.azimuth;
+    const sx = Math.sin(a);
+    const cz = Math.cos(a);
+    this.camera.position.set(sx * this.dist, 5.1 + Math.sin(t * 0.17) * 0.15, cz * this.dist);
+    this.camera.lookAt(0, 4.95, 0);
+    this.key.position.set(cz * -5 + sx * 9, 10, sx * 5 + cz * 9);
+    this.halo.position.set(sx * -3.5, 4.4, cz * -3.5);
+    this.starGlow.position.set(sx * -1.2, TREE.top + 0.95, cz * -1.2);
+    this.star.rotation.y = a + Math.sin(t * 0.7) * 0.45;   // 星星永遠面向鏡頭
     const pulse = 0.5 + 0.5 * Math.sin(t * 1.3);
     this.starGlow.scale.setScalar(4.7 + 0.6 * pulse);
     this.starGlow.material.opacity = 0.65 + 0.25 * pulse;
@@ -544,13 +563,18 @@ export class TreeScene {
       const list = [];
       for (const [id, c] of this.cards) if (c.mesh?.visible) list.push(Object.assign(c.mesh, { pick: { kind: 'gift', id } }));
       for (const [id, c] of this.tags) if (c.holder.visible) list.push(Object.assign(c.front, { pick: { kind: 'wish', id } }));
-      let o = ray.intersectObjects(list, true)[0]?.object;
+      const hit = ray.intersectObjects(list, true)[0];
+      if (!hit) return null;
+      // 被樹擋住、看不到的東西不能點
+      const wall = ray.intersectObjects(this.tree.userData.solid, true)[0];
+      if (wall && wall.distance < hit.distance - 0.6) return null;
+      let o = hit.object;
       while (o && !o.pick) o = o.parent;
       return o?.pick ?? null;
     };
     canvas.addEventListener('pointerdown', (e) => {
       if (!e.isPrimary || e.button) return;
-      this.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), moved: false };
+      this.drag = { x: e.clientX, x0: e.clientX, y0: e.clientY, at: performance.now(), moved: false };
       this.spin = 0;
       canvas.setPointerCapture(e.pointerId);
     });
@@ -564,17 +588,15 @@ export class TreeScene {
       d.moved = true;
       canvas.style.cursor = 'grabbing';
       const now = performance.now();
-      const turn = ((e.clientX - d.x) / innerWidth) * 6;
-      this.yaw += turn;
+      const turn = ((d.x - e.clientX) / innerWidth) * 6;
+      this.azimuth += turn;
       this.spin = Math.max(-4, Math.min(4, turn / Math.max(0.008, (now - d.at) / 1000)));
-      this.pitch = Math.max(-0.1, Math.min(0.5, this.pitch + ((e.clientY - d.y) / innerHeight) * 1.3));
-      Object.assign(d, { x: e.clientX, y: e.clientY, at: now });
+      Object.assign(d, { x: e.clientX, at: now });
     });
     const end = (e) => {
       const d = this.drag;
       if (!d) return;
       this.drag = null;
-      this.touched = this.time;
       canvas.style.cursor = 'grab';
       if (performance.now() - d.at > 120) this.spin = 0;   // 停住才放開就不甩動
       this.tapped = !d.moved && e.type === 'pointerup';
@@ -594,58 +616,92 @@ export class TreeScene {
   }
 
   /* ---------- 樹下的照片 ---------- */
-  slots(n) {
-    const front = this.dist - 18;   // 最前排和鏡頭的距離固定
-    const width = 2 * 18 * Math.tan((17 * Math.PI) / 180) * this.camera.aspect * 0.84;
+  // 禮物圍著樹擺一圈，放不下時疊第二層，上層放在下層兩個盒子之間
+  plan(n) {
     let best = null;
-    for (let rows = 1; rows <= 5; rows++) {
-      // 像疊禮物一樣，每往上一層少一個
-      const per = Math.ceil((n + (rows * (rows - 1)) / 2) / rows);
-      if (per < rows) break;
-      const w = Math.min(1.45, width / per / 1.14, 2.75 / (1.45 + (rows - 1) * 1.17));
-      // 多一層會擋到樹，盒子要明顯變大才值得
-      if (!best || w > best.w * 1.1) best = { per, w };
+    for (const rows of [1, 2]) {
+      const per = Math.max(1, Math.ceil(n / rows));
+      const w = Math.min(1.45, (2 * Math.PI * 5.5) / per / 1.2, 2.75 / (1.45 + (rows - 1) * 1.17));
+      if (!best || w > best.w * 1.15) best = { rows, per, w };
     }
-    const { per, w } = best;
-    const out = [];
-    let shift = 0;
-    let below = 0;
-    for (let row = 0, left = n; left > 0; row++) {
-      const count = Math.min(per - row, left);
-      // 上層的盒子放在下層兩個盒子之間，緞帶才不會擋到照片
-      if (row) shift = (below - count) % 2 ? shift : shift + (row % 2 ? 0.5 : -0.5);
-      for (let i = 0; i < count; i++) {
-        const x = (i - (count - 1) / 2 + shift) * w * 1.14;
-        out.push({ x, y: -(x * x * 0.25 + 31) / 120 + w * (0.5 + row * 1.17), z: front - row * 0.12 - Math.abs(x) * 0.06, w });
-      }
-      left -= count;
-      below = count;
+    return best;
+  }
+
+  flat() {
+    const [low, high = []] = this.lanes;
+    return low.flatMap((id, i) => [id, high[i]]).filter(Boolean);
+  }
+
+  stack(rows) {
+    if (rows === this.lanes.length) return;
+    const all = this.flat();
+    if (rows === 1) { this.lanes = [all]; return; }
+    const low = all.filter((_, i) => i % 2 === 0);
+    this.lanes = [low, low.map((_, i) => all[i * 2 + 1] ?? null)];
+  }
+
+  // 新禮物插進鏡頭正前方的位置，大家才看得到它落在哪裡
+  place(id) {
+    const all = this.flat();
+    if (all.includes(id) || !this.cards.has(id)) return;
+    this.stack(this.plan(all.length + 1).rows);
+    const [low, high] = this.lanes;
+    const turn = (v) => ((v % 1) + 1) % 1;
+    const facing = turn((this.azimuth + 0.06 - this.start) / (Math.PI * 2));
+    const hole = high ? high.indexOf(null) : -1;
+    const up = hole >= 0 ? 0.5 : 0;
+    const per = low.length + (up ? 0 : 1);
+    const i = (Math.round(facing * per - up) + per) % per;
+    if (up) {
+      high.splice(hole, 1);
+      high.splice(i, 0, id);
+    } else {
+      low.splice(i, 0, id);
+      high?.splice(i, 0, null);
     }
-    return out;
+    // 微調整圈的起點，讓新禮物剛好對準鏡頭
+    this.start += (turn(facing - (i + up) / per + 0.5) - 0.5) * Math.PI * 2;
+    this.layout();
   }
 
   layout(animate = true) {
-    const list = [...this.cards.values()];
-    this.decor.visible = !list.length;
-    const slots = this.slots(list.length || 1);
-    list.forEach((card, i) => {
-      const s = slots[i];
-      card.slot = s;
-      if (card.busy || !card.mesh) return;
-      this.settle(card, animate ? 0.7 : 0);
-    });
+    const n = this.flat().length;
+    this.decor.visible = !n;
+    if (!n) return;
+    const { rows, w } = this.plan(n);
+    this.stack(rows);
+    const per = this.lanes[0].length;
+    const radius = Math.max(3.7, Math.min(5.5, (per * w * 1.5) / (2 * Math.PI)));
+    this.lanes.forEach((lane, row) => lane.forEach((id, i) => {
+      const card = id && this.cards.get(id);
+      if (!card) return;
+      const a = this.start + ((i + row * 0.5) / per) * Math.PI * 2;
+      card.slot = {
+        a, w, x: Math.sin(a) * radius, z: Math.cos(a) * radius, radius,
+        y: -(radius * radius) / 120 + w * (0.5 + row * 1.17),
+      };
+      if (!card.busy && card.mesh) this.settle(card, animate ? 0.7 : 0);
+    }));
   }
 
   settle(card, dur) {
     const { mesh, slot } = card;
     const from = { p: mesh.position.clone(), s: mesh.scale.x, r: mesh.rotation.clone() };
     const token = card.token = {};
+    // 沿著圓弧走最短的方向，不會穿過樹幹
+    const short = (v) => Math.atan2(Math.sin(v), Math.cos(v));
+    const a0 = Math.atan2(from.p.x, from.p.z);
+    const r0 = Math.hypot(from.p.x, from.p.z) || slot.radius;
+    const sweep = short(slot.a - a0);
+    const spin = short(slot.a + card.turn - from.r.y);
     const put = (k) => {
       if (card.token !== token) return;
       const e = ease(k);
-      mesh.position.lerpVectors(from.p, new THREE.Vector3(slot.x, slot.y, slot.z), e);
+      const a = a0 + sweep * e;
+      const r = r0 + (slot.radius - r0) * e;
+      mesh.position.set(Math.sin(a) * r, from.p.y + (slot.y - from.p.y) * e, Math.cos(a) * r);
       mesh.scale.setScalar(from.s + (slot.w - from.s) * e);
-      mesh.rotation.set(from.r.x + (0 - from.r.x) * e, from.r.y * (1 - e) + (card.turn - slot.x * 0.02) * e, from.r.z + (card.tilt - from.r.z) * e);
+      mesh.rotation.set(0, from.r.y + spin * e, 0);
     };
     if (!dur) { put(1); return Promise.resolve(); }
     return this.tween(dur, put);
@@ -654,8 +710,9 @@ export class TreeScene {
   async setGift(gift, { hidden = false } = {}) {
     let card = this.cards.get(gift.id);
     if (!card) {
-      card = { tilt: 0, turn: rand(-0.1, 0.1), busy: hidden };
+      card = { turn: rand(-0.1, 0.1), busy: hidden };
       this.cards.set(gift.id, card);
+      if (!hidden) { this.lanes = [[...this.flat(), gift.id]]; this.layout(false); }
     }
     card.want = (card.want || 0) + 1;
     const turn = card.want;
@@ -670,24 +727,25 @@ export class TreeScene {
     card.mesh = makeGift(tex, wrapping);
     card.mesh.visible = !hidden;
     this.scene.add(card.mesh);
-    this.layout(false);
-    if (card.slot) this.settle(card, 0);
+    if (card.slot && !card.busy) this.settle(card, 0);
   }
 
   removeGift(id) {
     const c = this.cards.get(id);
     if (!c) return;
     this.cards.delete(id);
+    this.lanes = [this.flat().filter((x) => x !== id)];
     if (c.mesh) { this.scene.remove(c.mesh); c.mesh.face.material.map.dispose(); c.mesh.face.material.dispose(); }
     this.layout();
   }
 
   // 照片在螢幕上的位置，讓 HTML 的大照片可以飛進 3D 場景
   cardRect(id) {
+    this.place(id);
     const c = this.cards.get(id);
     if (!c?.slot) return null;
-    const { x, y, z, w } = c.slot;
-    return this.project(new THREE.Vector3(x, y, z + w * 0.4), w);
+    const { x, y, z, w, a } = c.slot;
+    return this.project(new THREE.Vector3(x + Math.sin(a) * w * 0.4, y, z + Math.cos(a) * w * 0.4), w);
   }
 
   project(v, w) {
@@ -702,6 +760,7 @@ export class TreeScene {
   }
 
   showCard(id) {
+    this.place(id);
     const c = this.cards.get(id);
     if (!c) return;
     c.busy = false;
@@ -727,9 +786,9 @@ export class TreeScene {
         if (card.token !== token) return;
         const lift = Math.sin(Math.PI * k) ** 0.6;
         const a = a0 + (a1 - a0) * lift + ease(k) * Math.PI * 6;
-        const r = r0 + (5 - r0) * lift;
+        const r = r0 + (6.4 - r0) * lift;
         mesh.position.set(Math.sin(a) * r, start.y + lift * (3 + 2.2 * Math.sin(i * 1.7)), Math.cos(a) * r);
-        mesh.rotation.set(0, Math.sin(a) * 0.5 * lift, card.tilt);
+        mesh.rotation.set(0, a, 0);
       }, i * 0.015).then(() => { card.busy = false; });
     }));
     this.layout();
@@ -745,7 +804,7 @@ export class TreeScene {
         return { y, a: i * 2.39996, used: null };
       });
     }
-    const facing = (s) => Math.sin(s.a) * Math.cos(this.tree.rotation.y) - Math.cos(s.a) * Math.sin(this.tree.rotation.y);
+    const facing = (s) => Math.cos(s.a) * Math.sin(this.azimuth) + Math.sin(s.a) * Math.cos(this.azimuth);
     const free = this.spots.filter((s) => !s.used);
     if (!free.length) return null;
     // 一開始就有的卡片平均掛滿整棵樹，轉到背面也看得到
