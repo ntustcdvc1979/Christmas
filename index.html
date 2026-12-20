@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>聖誕節交換禮物｜登記禮物</title>
+<meta name="description" content="拍下你的禮物，寫一句祝福，一起掛上聖誕樹。">
+<meta name="theme-color" content="#fed7ac">
+<link rel="icon" href="assets/icon.jpg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/user.css">
+</head>
+<body>
+<main>
+  <h1><img class="hero" src="assets/hero.jpg" width="1080" height="838" alt="12/23 聖誕節交換禮物，崇德 NTUST 志工社"></h1>
+
+  <section class="label panel">
+    <svg class="bow" viewBox="0 0 120 56" aria-hidden="true">
+      <g fill="#d8281f" stroke="#4a1c12" stroke-width="3" stroke-linejoin="round">
+        <path d="M52 30 30 54l-4-12-13 1 35-21zM68 30l22 24 4-12 13 1-35-21z"/>
+        <path d="M54 22C40 4 20 0 16 6s0 26 6 30 22-2 32-8zM66 22C80 4 100 0 104 6s0 26-6 30-22-2-32-8z"/>
+        <rect x="50" y="14" width="20" height="20" rx="7"/>
+      </g>
+    </svg>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-gift" aria-controls="pane-gift" aria-selected="true">登記禮物</button>
+      <button role="tab" id="tab-wish" aria-controls="pane-wish" aria-selected="false">掛上祝福</button>
+    </div>
+
+    <div id="pane-gift" role="tabpanel" aria-labelledby="tab-gift">
+      <div id="result" hidden></div>
+      <div id="mine"></div>
+      <p id="closed" class="note" hidden>交換已經開始，現在不能再登記或修改禮物。請看投影幕！</p>
+
+      <form id="gift-form" novalidate>
+        <div class="photo" id="photo-box">
+          <img id="preview" alt="你選的禮物照片" hidden>
+          <p id="photo-hint">先拍一張禮物的照片</p>
+          <div class="photo-actions">
+            <label class="btn green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>
+              開相機
+              <input type="file" accept="image/*" capture="environment" id="camera">
+            </label>
+            <label class="btn plain">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 17 5-5 4 4 3-3 6 5"/></svg>
+              選照片
+              <input type="file" accept="image/*" id="album">
+            </label>
+          </div>
+        </div>
+        <label class="field">送禮的人
+          <input id="giver" maxlength="20" autocomplete="name" placeholder="你的名字" required>
+        </label>
+        <label class="field">禮物的描述
+          <textarea id="desc" maxlength="120" rows="3" placeholder="例如：冬天抱著就不想放開的毛毯" required></textarea>
+        </label>
+        <p class="error" id="gift-error" role="alert"></p>
+        <button class="btn wide" id="gift-submit">放到聖誕樹下</button>
+        <button type="button" class="link" id="cancel-edit" hidden>取消</button>
+      </form>
+      <button class="btn plain wide" id="add-more" hidden>再幫別人登記一份</button>
+    </div>
+
+    <div id="pane-wish" role="tabpanel" aria-labelledby="tab-wish" hidden>
+      <form id="wish-form" novalidate>
+        <div class="tag">
+          <label class="sr" for="wish">祝福內容</label>
+          <textarea id="wish" maxlength="60" rows="4" placeholder="寫下想對大家說的祝福" required></textarea>
+          <label class="sr" for="wisher">署名</label>
+          <input id="wisher" maxlength="20" placeholder="署名" required>
+        </div>
+        <p class="error" id="wish-error" role="alert"></p>
+        <button class="btn green wide" id="wish-submit">掛到聖誕樹上</button>
+      </form>
+      <p id="wish-done" class="note" role="status"></p>
+    </div>
+  </section>
+  <footer>12/23（三）18:30–21:00　術德（校外社辦）</footer>
+</main>
+<script type="module" src="js/user.js"></script>
+</body>
+</html>

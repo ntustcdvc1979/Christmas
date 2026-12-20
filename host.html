@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>聖誕節交換禮物｜主持人</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#fed7ac">
+<link rel="icon" href="assets/icon.jpg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/host.css">
+</head>
+<body>
+<main id="login" class="label">
+  <h1>主持人登入</h1>
+  <p id="login-text">用主持人的 Google 帳號登入，就能控制投影幕。</p>
+  <button class="btn" id="sign-in" disabled>用 Google 登入</button>
+  <button class="link" id="switch" hidden>換一個帳號</button>
+  <p class="error" id="login-error" role="alert"></p>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <h1>主持人控制台</h1>
+    <div class="who"><span id="email"></span><button class="link" id="sign-out">登出</button></div>
+  </header>
+
+  <section id="stage" class="label" aria-live="polite">
+    <p id="now-small"></p>
+    <p id="now"></p>
+    <p id="now-desc"></p>
+    <p class="error" id="stage-error" role="alert"></p>
+    <button class="btn" id="main"></button>
+    <button class="link" id="prev" hidden>回到上一個</button>
+  </section>
+
+  <section class="card" id="tools">
+    <div class="line">
+      <div><b>投影幕</b><span id="screen-status"></span></div>
+      <a class="btn plain" href="screen.html" target="_blank" rel="noopener">開啟投影幕</a>
+    </div>
+    <div class="line">
+      <div><b>背景音樂</b><span id="music-status"></span></div>
+      <button class="btn plain" id="music"></button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>禮物 <span id="gift-count"></span></h2>
+    <ul id="gifts"></ul>
+    <p class="empty" id="no-gifts">還沒有人登記。請大家掃描投影幕上的 QR Code。</p>
+  </section>
+
+  <section class="card">
+    <h2>祝福 <span id="wish-count"></span></h2>
+    <ul id="wishes"></ul>
+    <p class="empty" id="no-wishes">樹上還沒有祝福。</p>
+  </section>
+
+  <section class="card" id="danger">
+    <h2>重來</h2>
+    <div class="line" id="redraw-line">
+      <div><b>重新抽籤</b><span>清除這次的配對，保留所有禮物和祝福，並重新開放登記。</span></div>
+      <button class="btn plain" id="redraw">重新抽籤</button>
+    </div>
+    <div class="line">
+      <div><b>全部清空</b><span>刪除所有禮物、祝福和配對。彩排後、活動前使用。</span></div>
+      <button class="btn plain" id="wipe">全部清空</button>
+    </div>
+  </section>
+</div>
+
+<dialog id="ask">
+  <form method="dialog">
+    <p id="ask-text"></p>
+    <input id="ask-input" maxlength="20" aria-label="送禮的人" hidden>
+    <div><button class="btn plain" value="no" formnovalidate>取消</button><button class="btn" value="yes" id="ask-yes"></button></div>
+  </form>
+</dialog>
+<script type="module" src="js/host.js"></script>
+</body>
+</html>

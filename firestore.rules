@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    // 主持人名單放在 config/hosts 的 emails 陣列，不寫死在公開的程式碼裡。
+    function isHost() {
+      return signedIn()
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in
+           get(/databases/$(database)/documents/config/hosts).data.emails;
+    }
+
+    // 抽籤開始後就鎖住禮物，避免名單在配對後又變動。
+    function collecting() {
+      return !exists(/databases/$(database)/documents/event/state)
+        || get(/databases/$(database)/documents/event/state).data.phase == 'collect';
+    }
+
+    function text(v, max) { return v is string && v.trim().size() > 0 && v.size() <= max; }
+
+    function validGift(d) {
+      return d.keys().hasOnly(['giver', 'desc', 'photo', 'ownerUid', 'createdAt'])
+        && text(d.giver, 20)
+        && text(d.desc, 120)
+        && d.photo is string && d.photo.size() < 700000
+        && d.photo[0:23] == 'data:image/jpeg;base64,';
+    }
+
+    match /gifts/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validGift(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && collecting();
+      allow update: if signedIn() && validGift(request.resource.data)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && collecting()
+        && (resource.data.ownerUid == request.auth.uid || isHost());
+      allow delete: if collecting() && signedIn()
+        && (resource.data.ownerUid == request.auth.uid || isHost());
+    }
+
+    match /wishes/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'text', 'ownerUid', 'createdAt'])
+        && text(request.resource.data.name, 20)
+        && text(request.resource.data.text, 60)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isHost();
+    }
+
+    match /event/state {
+      allow read: if signedIn();
+      allow write: if isHost();
+    }
+
+    // 投影幕回報自己的音樂狀態，只拿來顯示，不會影響流程。
+    match /event/screen {
+      allow read: if signedIn();
+      allow write: if signedIn()
+        && request.resource.data.keys().hasOnly(['music', 'blocked', 'seenAt'])
+        && request.resource.data.music is bool
+        && request.resource.data.blocked is bool
+        && request.resource.data.seenAt == request.time;
+    }
+
+    // 只有「已經公布」的配對會寫到這裡。
+    match /reveals/{id} {
+      allow read: if signedIn();
+      allow write: if isHost();
+    }
+
+    // 完整配對結果，公布前只有主持人讀得到。
+    match /private/{id} {
+      allow read, write: if isHost();
+    }
+
+    match /config/hosts {
+      allow read, write: if isHost();
+    }
+  }
+}

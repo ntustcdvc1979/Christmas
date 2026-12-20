@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聖誕節交換禮物｜投影幕</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/icon.jpg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/screen.css">
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<header id="title">
+  <span class="ribbon">12/23</span>
+  <h1><span>聖誕節</span><b>交換禮物</b></h1>
+  <p>崇德 NTUST 志工社</p>
+</header>
+
+<aside id="join" class="label">
+  <img src="assets/qr.svg" alt="登記禮物的 QR Code">
+  <p>掃描登記禮物<br>掛上你的祝福</p>
+  <p id="count"></p>
+</aside>
+
+<div id="banner" class="label" role="status" hidden></div>
+<div id="fx" aria-hidden="true"></div>
+
+<section id="reveal" hidden aria-live="polite">
+  <div id="reveal-photo"></div>
+  <div class="label" id="reveal-label">
+    <p id="r-step"></p>
+    <p id="r-giver"></p>
+    <p id="r-desc"></p>
+    <p id="r-to">送給</p>
+    <p id="r-name"></p>
+  </div>
+</section>
+
+<section id="circle" hidden>
+  <svg id="ring" aria-hidden="true"></svg>
+  <div id="nodes"></div>
+  <div class="label" id="circle-mid"><b>聖誕快樂</b><span id="circle-count"></span></div>
+</section>
+
+<div id="controls">
+  <button id="music" aria-pressed="true"></button>
+  <button id="full">全螢幕</button>
+</div>
+<p id="problem" role="alert" hidden></p>
+
+<script type="module" src="js/screen.js"></script>
+</body>
+</html>

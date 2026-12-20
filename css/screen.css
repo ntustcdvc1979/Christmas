@@ -1,0 +1,105 @@
+/* 尺寸都用 --u，跟著投影幕的短邊縮放 */
+:root { --u: min(1vh, .5625vw); }
+html, body { height: 100%; overflow: hidden; background: var(--night); }
+body { font-size: calc(2.6 * var(--u)); }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; }
+.label { border-width: calc(.5 * var(--u)); border-radius: calc(4 * var(--u)); box-shadow: 0 0 0 calc(.8 * var(--u)) var(--cream), 0 calc(1.6 * var(--u)) calc(4 * var(--u)) rgba(10, 12, 40, .4); }
+.label::before { inset: calc(.8 * var(--u)); border-width: calc(.25 * var(--u)); border-radius: calc(2.8 * var(--u)); }
+
+#title { position: fixed; left: calc(5 * var(--u)); top: calc(5 * var(--u)); transition: opacity .6s; }
+#title h1 { font-weight: 400; line-height: 1.08; paint-order: stroke fill; -webkit-text-stroke: calc(2.4 * var(--u)) var(--cream); filter: drop-shadow(0 calc(.6 * var(--u)) 0 rgba(10, 12, 40, .45)); }
+#title h1 span, #title h1 b { display: block; font-weight: 400; }
+#title h1 span { font-size: calc(9 * var(--u)); color: var(--green); padding-left: calc(3 * var(--u)); }
+#title h1 b { font-size: calc(12.5 * var(--u)); color: var(--red); margin-top: calc(1 * var(--u)); }
+#title p { color: var(--cream); font-size: calc(3.2 * var(--u)); margin: calc(2.4 * var(--u)) 0 0 calc(1 * var(--u)); }
+.ribbon {
+  display: inline-block; padding: calc(.5 * var(--u)) calc(3.4 * var(--u)); margin-bottom: calc(1.6 * var(--u));
+  background: var(--red); color: #fff; font-size: calc(4.2 * var(--u)); rotate: -5deg;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1.4 * var(--u)) 50%, 100% 100%, 0 100%, calc(1.4 * var(--u)) 50%);
+}
+
+#join {
+  position: fixed; right: calc(5 * var(--u)); top: calc(5.5 * var(--u)); width: calc(31 * var(--u));
+  padding: calc(3 * var(--u)) calc(3 * var(--u)) calc(2.4 * var(--u)); text-align: center; line-height: 1.35;
+  font-size: calc(3.1 * var(--u)); transition: opacity .6s, transform .6s;
+}
+#join img { width: 100%; border-radius: calc(1.4 * var(--u)); margin-bottom: calc(1.2 * var(--u)); }
+#count { color: var(--red); white-space: nowrap; font-size: calc(2.8 * var(--u)); margin-top: calc(.6 * var(--u)); }
+#count:empty { display: none; }
+body[data-phase=exchange] #join, body[data-phase=drawing] #join, body[data-phase=done] #join { opacity: 0; transform: translateX(20%); pointer-events: none; }
+body[data-phase=exchange] #title, body[data-phase=done] #title { opacity: 0; }
+
+#banner {
+  position: fixed; left: 50%; top: 42%; translate: -50% -50%; white-space: nowrap; text-align: center;
+  padding: calc(4 * var(--u)) calc(8 * var(--u)); font-size: calc(8 * var(--u)); line-height: 1.25; color: var(--red);
+  animation: pop .6s cubic-bezier(.2, 1.5, .4, 1);
+}
+#banner small { display: block; font-size: calc(3.6 * var(--u)); color: var(--ink); }
+#banner.low { left: calc(6 * var(--u)); top: calc(7 * var(--u)); translate: none; font-size: calc(5 * var(--u)); padding: calc(2.4 * var(--u)) calc(6 * var(--u)); }
+@keyframes pop { from { scale: .4; opacity: 0; } }
+
+/* ---------- 登場動畫 ---------- */
+#fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#fx > * { position: absolute; left: 0; top: 0; }
+.big { width: calc(46 * var(--u)); }
+.polaroid.big, #reveal-photo .polaroid { padding: calc(1.8 * var(--u)) calc(1.8 * var(--u)) 0; border-radius: calc(1.4 * var(--u)); box-shadow: 0 0 0 calc(.5 * var(--u)) var(--ink), 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(10, 12, 40, .5); }
+.polaroid.big p { font-size: calc(4.4 * var(--u)); }
+.polaroid.big small { display: block; font-size: calc(2.9 * var(--u)); color: var(--ink-soft); }
+.wish {
+  width: calc(44 * var(--u)); min-height: calc(50 * var(--u)); padding: calc(13 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u));
+  display: flex; flex-direction: column; justify-content: space-between; text-align: center;
+  background: var(--paper); border: calc(.7 * var(--u)) solid var(--ink);
+  border-radius: calc(16 * var(--u)) calc(16 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u));
+  box-shadow: 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(10, 12, 40, .45);
+}
+.wish::before {
+  content: ''; position: absolute; top: calc(4 * var(--u)); left: 50%; translate: -50% 0; width: calc(4.4 * var(--u)); height: calc(4.4 * var(--u));
+  border-radius: 50%; background: var(--gold); border: calc(.7 * var(--u)) solid var(--ink);
+}
+.wish p { font-size: calc(5 * var(--u)); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; margin: auto 0; }
+.wish p.short { font-size: calc(7.4 * var(--u)); }
+.wish p.long { font-size: calc(3.8 * var(--u)); }
+.wish span { color: var(--red); font-size: calc(3.8 * var(--u)); padding-top: calc(2 * var(--u)); }
+.box { width: calc(40 * var(--u)); overflow: visible; }
+.box .lid { transform-box: fill-box; transform-origin: 90% 90%; }
+.bit { width: calc(2.2 * var(--u)); height: calc(2.2 * var(--u)); }
+
+/* ---------- 公布 ---------- */
+#reveal, #circle { position: fixed; inset: 0; background: rgba(14, 20, 54, .62); animation: dim .5s; }
+@keyframes dim { from { opacity: 0; } }
+#reveal { display: flex; align-items: center; justify-content: center; gap: calc(9 * var(--u)); }
+#reveal-photo { width: calc(60 * var(--u)); height: calc(66 * var(--u)); position: relative; flex: none; }
+#reveal-photo .polaroid { width: 100%; padding-bottom: calc(1.8 * var(--u)); rotate: -3deg; }
+#reveal-photo .box { position: absolute; left: 50%; top: 50%; width: calc(52 * var(--u)); translate: -50% -50%; }
+#reveal-label {
+  width: calc(82 * var(--u)); min-height: calc(66 * var(--u)); padding: calc(5 * var(--u)) calc(6 * var(--u));
+  display: flex; flex-direction: column; text-align: center; line-height: 1.3; overflow-wrap: anywhere;
+}
+#r-step { font-size: calc(2.9 * var(--u)); color: var(--ink-soft); }
+#r-giver { font-size: calc(5.4 * var(--u)); color: var(--green); margin-top: calc(1 * var(--u)); }
+#r-desc { font-size: calc(3.8 * var(--u)); margin: calc(1.4 * var(--u)) 0 calc(2.6 * var(--u)); white-space: pre-line; }
+#r-desc.long { font-size: calc(3 * var(--u)); }
+#r-to { margin-top: auto; padding-top: calc(2.4 * var(--u)); border-top: calc(.3 * var(--u)) dashed var(--red); font-size: calc(3.8 * var(--u)); }
+#r-name { font-size: calc(12 * var(--u)); line-height: 1.15; min-height: 1.15em; color: var(--ink-soft); white-space: nowrap; }
+#r-name.hit { color: var(--red); animation: hit .7s cubic-bezier(.2, 1.7, .35, 1); }
+@keyframes hit { from { scale: 1.9; opacity: .2; } }
+.hold { visibility: hidden; }
+
+/* ---------- 最後的圓圈 ---------- */
+#ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ring path { fill: none; stroke: var(--gold); stroke-width: var(--w); stroke-linecap: round; }
+#ring marker path { fill: var(--gold); stroke: none; }
+.node { font-size: calc(var(--s) * .28); line-height: 1.6; position: absolute; translate: -50% -50%; text-align: center; animation: pop .5s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+.node img { width: var(--s); height: var(--s); object-fit: cover; border-radius: 50%; border: calc(.6 * var(--u)) solid var(--cream); margin: auto; background: var(--peach); }
+.node span { display: inline-block; background: var(--cream); border-radius: 99px; padding: 0 .7em; margin-top: -.6em; position: relative; white-space: nowrap; }
+#circle-mid { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: calc(4 * var(--u)) calc(7 * var(--u)); text-align: center; line-height: 1.3; }
+#circle-mid b { display: block; font-weight: 400; font-size: calc(10 * var(--u)); color: var(--red); }
+#circle-mid span { font-size: calc(3.4 * var(--u)); }
+
+#controls { position: fixed; right: calc(2 * var(--u)); bottom: calc(2 * var(--u)); display: flex; gap: 10px; transition: opacity .4s; }
+#controls button { min-height: 44px; padding: 6px 18px; font-size: 17px; border-radius: 99px; color: var(--ink); background: var(--cream); border: 2px solid var(--ink); }
+body[data-phase=collect] #controls { top: calc(60 * var(--u)); bottom: auto; right: calc(5 * var(--u)); width: calc(31 * var(--u)); justify-content: center; flex-wrap: wrap; }
+body.idle #controls:not(.ask) { opacity: 0; }
+body.idle { cursor: none; }
+#controls.ask #music { background: var(--gold); font-size: max(22px, calc(3 * var(--u))); padding: 12px 28px; }
+#problem { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; padding: 10px 24px; background: var(--cream); border: 3px solid var(--red); border-radius: 16px; font-size: 20px; }
