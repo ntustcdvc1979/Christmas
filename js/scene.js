@@ -1,5 +1,6 @@
 // 投影幕的 3D 場景：聖誕樹、下雪、樹下的禮物照片、樹上的祝福吊牌。
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js';
+import { questionOf } from './questions.js';
 
 const C = {
   ink: 0x4a1c12, green: 0x3d8a4d, greenDark: 0x24572f, red: 0xd8281f, gold: 0xfbc740,
@@ -292,56 +293,108 @@ function texture(c) {
   t.anisotropy = 8;
   return t;
 }
-async function cardTexture(gift, to) {
+// 禮物盒的包裝紙：[底色, 圖案, 緞帶]
+const WRAPS = [
+  ['#c4201a', '#e8584f', '#fbc740'], ['#2f7a41', '#58a468', '#d8281f'], ['#f7e3c8', '#e8584f', '#2f7a41'],
+  ['#3f64b5', '#7d9be0', '#fef3ea'], ['#fbc740', '#fff0b8', '#c4201a'],
+];
+const hash = (id) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+function dots(g, w, h, color) {
+  g.fillStyle = color;
+  for (let y = 0; y < h + 30; y += 34) {
+    for (let x = (y / 34) % 2 ? 17 : 0; x < w + 30; x += 34) { g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); }
+  }
+}
+// 盒子正面：包裝紙中間嵌著禮物的照片，不寫名字
+async function giftTexture(gift, [paper, pattern]) {
   const c = document.createElement('canvas');
-  c.width = 400; c.height = 480;
+  c.width = c.height = 440;
   const g = c.getContext('2d');
+  g.fillStyle = paper;
+  g.fillRect(0, 0, 440, 440);
+  dots(g, 440, 440, pattern);
   g.fillStyle = '#4a1c12';
-  g.beginPath(); g.roundRect(0, 0, 400, 480, 22); g.fill();
+  g.beginPath(); g.roundRect(36, 36, 368, 368, 26); g.fill();
   g.fillStyle = '#fffaf4';
-  g.beginPath(); g.roundRect(8, 8, 384, 464, 16); g.fill();
+  g.beginPath(); g.roundRect(42, 42, 356, 356, 21); g.fill();
+  g.save();
+  g.beginPath(); g.roundRect(54, 54, 332, 332, 12); g.clip();
   g.fillStyle = '#fed7ac';
-  g.fillRect(26, 26, 348, 348);
+  g.fillRect(54, 54, 332, 332);
   try {
     const img = new Image();
     img.src = gift.photo;
     await img.decode();
-    const s = Math.min(img.width, img.height);
-    g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 26, 26, 348, 348);
+    const k = Math.min(img.width, img.height);
+    g.drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 54, 54, 332, 332);
   } catch { /* 照片壞掉時保留底色 */ }
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = to ? '#c4201a' : '#4a1c12';
-  const label = to ? `${gift.giver} → ${to}` : gift.giver;
-  g.fillText(fit(g, label, 350, 58, 26), 200, 426);
+  g.restore();
   return texture(c);
+}
+
+// 寬度 1 的禮物盒，原點在盒身中心；所有禮物共用同一組幾何
+const GIFT = {
+  body: new THREE.BoxGeometry(1, 1, 0.8),
+  face: new THREE.PlaneGeometry(1, 1),
+  lid: new THREE.BoxGeometry(1.1, 0.2, 0.9),
+  ribbonBack: new THREE.BoxGeometry(0.17, 1.01, 0.8),
+  ribbonSide: new THREE.BoxGeometry(1.02, 1, 0.17),
+  ribbonLid: new THREE.BoxGeometry(0.17, 0.22, 0.93),
+  ribbonLidSide: new THREE.BoxGeometry(1.13, 0.22, 0.17),
+  loop: new THREE.TorusGeometry(0.13, 0.05, 10, 20),
+  knot: new THREE.SphereGeometry(0.085, 14, 10),
+};
+const paints = new Map();
+const paint = (c) => paints.get(c) || paints.set(c, toon(c)).get(c);
+function makeGift(tex, [paper, , ribbon]) {
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z) => { const m = inked(geo, mat, true); m.position.set(x, y, z); g.add(m); return m; };
+  const rib = paint(ribbon);
+  add(GIFT.body, paint(paper), 0, 0, 0);
+  const face = new THREE.Mesh(GIFT.face, new THREE.MeshBasicMaterial({ map: tex }));
+  face.position.z = 0.403;
+  g.add(face);
+  g.add(new THREE.Mesh(GIFT.ribbonBack, rib).translateZ(-0.02), new THREE.Mesh(GIFT.ribbonSide, rib));
+  add(GIFT.lid, paint(paper), 0, 0.57, 0);
+  g.add(new THREE.Mesh(GIFT.ribbonLid, rib).translateY(0.575), new THREE.Mesh(GIFT.ribbonLidSide, rib).translateY(0.575));
+  for (const k of [-1, 1]) {
+    const loop = add(GIFT.loop, rib, k * 0.16, 0.79, 0);
+    loop.rotation.z = k * 0.45;
+    loop.scale.x = 1.35;
+  }
+  add(GIFT.knot, rib, 0, 0.73, 0);
+  g.face = face;
+  return g;
 }
 function tagTexture(wish) {
   const c = document.createElement('canvas');
   c.width = 320; c.height = 380;
+  const { color, short } = questionOf(wish);
   const g = c.getContext('2d');
   const shape = (i, color) => {
     g.fillStyle = color;
     g.beginPath(); g.roundRect(i, i, 320 - i * 2, 380 - i * 2, [110 - i, 110 - i, 34 - i, 34 - i]); g.fill();
   };
   shape(0, '#4a1c12');
-  shape(9, '#fffaf4');
-  g.fillStyle = '#fbc740'; g.strokeStyle = '#4a1c12'; g.lineWidth = 7;
+  shape(9, color);
+  g.fillStyle = '#fffaf4'; g.strokeStyle = '#4a1c12'; g.lineWidth = 7;
   g.beginPath(); g.arc(160, 42, 15, 0, 7); g.fill(); g.stroke();
   g.fillStyle = '#4a1c12';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
+  if (short) { g.font = `30px ${FONT}`; g.fillText(short, 160, 88); }
   let size = wish.text.length <= 10 ? 64 : 52;
   let lines;
   do {
     g.font = `${size}px ${FONT}`;
     lines = wrap(g, wish.text, 262);
     size -= 3;
-  } while (size > 18 && (lines.length * size * 1.25 > 220
+  } while (size > 18 && (lines.length * size * 1.25 > 200
     || (size > 36 && lines.length > 1 && lines.at(-1).length < 2)));   // 不讓最後一行只剩一個字
   const lh = (size + 3) * 1.22;
-  lines.forEach((l, i) => g.fillText(l, 160, 188 + (i - (lines.length - 1) / 2) * lh));
-  g.fillStyle = '#c4201a';
+  lines.forEach((l, i) => g.fillText(l, 160, 208 + (i - (lines.length - 1) / 2) * lh));
+  g.fillStyle = '#8c1510';
   g.fillText(fit(g, wish.name, 250, 34, 18), 160, 338);
   return texture(c);
 }
@@ -403,18 +456,26 @@ export class TreeScene {
     pool.position.set(0, 0.08, 1.2);
     this.scene.add(pool);
 
-    // 圍在樹幹旁的禮物盒
+    // 還沒有人登記時，先擺幾個裝飾禮物盒
+    this.decor = new THREE.Group();
+    this.scene.add(this.decor);
     [[-2.5, 1.6, 1.15, 0.95, C.red, C.gold], [2.6, 1.5, 1.3, 1, 0x357c45, C.red], [-1.1, 2.5, 0.9, 0.75, C.gold, C.red],
       [1.1, 2.7, 1, 0.65, C.cream, 0x357c45], [-3.9, 0.7, 0.95, 1.3, 0x357c45, C.gold], [4, 0.6, 0.9, 1.15, C.red, C.cream],
       [0, 1.7, 1, 1.15, 0x5670b8, C.cream]].forEach(([x, z, w, h, a, b], i) => {
       const box = makeBox(w, h, a, b);
       box.position.set(x, -(x * x + z * z) / 120, z);
       box.rotation.y = i * 0.7 + 0.3;
-      this.scene.add(box);
+      this.decor.add(box);
     });
 
     this.snow = snow(1100);
     this.scene.add(this.snow);
+
+    this.yaw = 0;          // 樹的水平角度
+    this.spin = 0.09;      // 目前轉速，放開後會慢慢回到自動旋轉
+    this.pitch = 0;        // 鏡頭高低
+    this.touched = -99;
+    this.control(canvas);
 
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -436,9 +497,22 @@ export class TreeScene {
   frame() {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.time += dt;
-    this.camera.position.set(Math.sin(t * 0.11) * 0.7, 5.1 + Math.sin(t * 0.17) * 0.15, this.dist);
-    this.camera.lookAt(0, 4.95, 0);
-    this.tree.rotation.y = t * 0.09;
+    if (!this.drag) {
+      this.spin += (0.09 - this.spin) * Math.min(1, dt * 1.1);
+      this.yaw += this.spin * dt;
+      // 一陣子沒人操作就回到預設視角，樹下的禮物才會完整入鏡
+      if (t - this.touched > 6) this.pitch += (0 - this.pitch) * Math.min(1, dt * 1.2);
+    }
+    const p = this.pitch;
+    const far = this.dist * (1 + 0.25 * Math.max(0, p));
+    const aim = 4.95 - 2 * Math.max(0, p);
+    this.camera.position.set(
+      Math.sin(t * 0.11) * 0.7,
+      aim + 0.15 + Math.sin(p) * far + Math.sin(t * 0.17) * 0.15,
+      Math.cos(p) * far,
+    );
+    this.camera.lookAt(0, aim, 0);
+    this.tree.rotation.y = this.yaw;
     this.star.rotation.y = Math.sin(t * 0.7) * 0.45;
     const pulse = 0.5 + 0.5 * Math.sin(t * 1.3);
     this.starGlow.scale.setScalar(4.7 + 0.6 * pulse);
@@ -462,6 +536,59 @@ export class TreeScene {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /* ---------- 拖曳與點擊 ---------- */
+  control(canvas) {
+    const ray = new THREE.Raycaster();
+    const pick = (e) => {
+      ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), this.camera);
+      const list = [];
+      for (const [id, c] of this.cards) if (c.mesh?.visible) list.push(Object.assign(c.mesh, { pick: { kind: 'gift', id } }));
+      for (const [id, c] of this.tags) if (c.holder.visible) list.push(Object.assign(c.front, { pick: { kind: 'wish', id } }));
+      let o = ray.intersectObjects(list, true)[0]?.object;
+      while (o && !o.pick) o = o.parent;
+      return o?.pick ?? null;
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary || e.button) return;
+      this.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), moved: false };
+      this.spin = 0;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d) {
+        if (e.pointerType === 'mouse') canvas.style.cursor = pick(e) ? 'pointer' : 'grab';
+        return;
+      }
+      if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8) return;
+      d.moved = true;
+      canvas.style.cursor = 'grabbing';
+      const now = performance.now();
+      const turn = ((e.clientX - d.x) / innerWidth) * 6;
+      this.yaw += turn;
+      this.spin = Math.max(-4, Math.min(4, turn / Math.max(0.008, (now - d.at) / 1000)));
+      this.pitch = Math.max(-0.1, Math.min(0.5, this.pitch + ((e.clientY - d.y) / innerHeight) * 1.3));
+      Object.assign(d, { x: e.clientX, y: e.clientY, at: now });
+    });
+    const end = (e) => {
+      const d = this.drag;
+      if (!d) return;
+      this.drag = null;
+      this.touched = this.time;
+      canvas.style.cursor = 'grab';
+      if (performance.now() - d.at > 120) this.spin = 0;   // 停住才放開就不甩動
+      this.tapped = !d.moved && e.type === 'pointerup';
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    // 觸控在放開後還會補一個 click，所以等 click 才打開，大圖才不會馬上被同一下關掉
+    canvas.addEventListener('click', (e) => {
+      const hit = this.tapped && pick(e);
+      this.tapped = false;
+      if (hit) this.onPick?.(hit);
+    });
+  }
+
   tween(dur, fn, delay = 0) {
     return new Promise((done) => { this.tweens.add({ t: 0, dur, delay, fn, done }); });
   }
@@ -471,26 +598,35 @@ export class TreeScene {
     const front = this.dist - 18;   // 最前排和鏡頭的距離固定
     const width = 2 * 18 * Math.tan((17 * Math.PI) / 180) * this.camera.aspect * 0.84;
     let best = null;
-    for (let rows = 1; rows <= 4; rows++) {
-      const per = Math.ceil(n / rows);
-      const w = Math.min(1.6, width / per / 1.07, 3 / (1.2 + (rows - 1) * 1.1));
-      // 多一排會擋到樹，照片要明顯變大才值得
-      if (!best || w > best.w * 1.18) best = { rows, per, w };
+    for (let rows = 1; rows <= 5; rows++) {
+      // 像疊禮物一樣，每往上一層少一個
+      const per = Math.ceil((n + (rows * (rows - 1)) / 2) / rows);
+      if (per < rows) break;
+      const w = Math.min(1.45, width / per / 1.14, 2.75 / (1.45 + (rows - 1) * 1.17));
+      // 多一層會擋到樹，盒子要明顯變大才值得
+      if (!best || w > best.w * 1.1) best = { per, w };
     }
-    const { rows, per, w } = best;
+    const { per, w } = best;
     const out = [];
-    for (let i = 0; i < n; i++) {
-      const row = Math.floor(i / per);
-      const inRow = Math.min(per, n - row * per);
-      const x = (i % per - (inRow - 1) / 2) * w * 1.07;
-      const z = front - row * 0.5;
-      out.push({ x, y: -(x * x * 0.25 + 31) / 120 + w * 0.62 + row * w * 1.1, z: z - Math.abs(x) * 0.06, w });
+    let shift = 0;
+    let below = 0;
+    for (let row = 0, left = n; left > 0; row++) {
+      const count = Math.min(per - row, left);
+      // 上層的盒子放在下層兩個盒子之間，緞帶才不會擋到照片
+      if (row) shift = (below - count) % 2 ? shift : shift + (row % 2 ? 0.5 : -0.5);
+      for (let i = 0; i < count; i++) {
+        const x = (i - (count - 1) / 2 + shift) * w * 1.14;
+        out.push({ x, y: -(x * x * 0.25 + 31) / 120 + w * (0.5 + row * 1.17), z: front - row * 0.12 - Math.abs(x) * 0.06, w });
+      }
+      left -= count;
+      below = count;
     }
     return out;
   }
 
   layout(animate = true) {
     const list = [...this.cards.values()];
+    this.decor.visible = !list.length;
     const slots = this.slots(list.length || 1);
     list.forEach((card, i) => {
       const s = slots[i];
@@ -509,32 +645,29 @@ export class TreeScene {
       const e = ease(k);
       mesh.position.lerpVectors(from.p, new THREE.Vector3(slot.x, slot.y, slot.z), e);
       mesh.scale.setScalar(from.s + (slot.w - from.s) * e);
-      mesh.rotation.set(from.r.x + (-0.1 - from.r.x) * e, from.r.y * (1 - e) - slot.x * 0.02 * e, from.r.z + (card.tilt - from.r.z) * e);
+      mesh.rotation.set(from.r.x + (0 - from.r.x) * e, from.r.y * (1 - e) + (card.turn - slot.x * 0.02) * e, from.r.z + (card.tilt - from.r.z) * e);
     };
     if (!dur) { put(1); return Promise.resolve(); }
     return this.tween(dur, put);
   }
 
-  async setGift(gift, { hidden = false, to = null } = {}) {
+  async setGift(gift, { hidden = false } = {}) {
     let card = this.cards.get(gift.id);
-    const fresh = !card;
-    if (fresh) {
-      card = { tilt: rand(-0.06, 0.06), busy: hidden };
+    if (!card) {
+      card = { tilt: 0, turn: rand(-0.1, 0.1), busy: hidden };
       this.cards.set(gift.id, card);
     }
     card.want = (card.want || 0) + 1;
     const turn = card.want;
-    const tex = await cardTexture(gift, to);
+    const wrapping = WRAPS[hash(gift.id) % WRAPS.length];
+    const tex = await giftTexture(gift, wrapping);
     if (card.want !== turn || this.cards.get(gift.id) !== card) { tex.dispose(); return; }
     if (card.mesh) {
-      card.mesh.material.map.dispose();
-      card.mesh.material.map = tex;
+      card.mesh.face.material.map.dispose();
+      card.mesh.face.material.map = tex;
       return;
     }
-    card.mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1.2),
-      new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }),
-    );
+    card.mesh = makeGift(tex, wrapping);
     card.mesh.visible = !hidden;
     this.scene.add(card.mesh);
     this.layout(false);
@@ -545,7 +678,7 @@ export class TreeScene {
     const c = this.cards.get(id);
     if (!c) return;
     this.cards.delete(id);
-    if (c.mesh) { this.scene.remove(c.mesh); c.mesh.material.map.dispose(); c.mesh.geometry.dispose(); }
+    if (c.mesh) { this.scene.remove(c.mesh); c.mesh.face.material.map.dispose(); c.mesh.face.material.dispose(); }
     this.layout();
   }
 
@@ -554,7 +687,7 @@ export class TreeScene {
     const c = this.cards.get(id);
     if (!c?.slot) return null;
     const { x, y, z, w } = c.slot;
-    return this.project(new THREE.Vector3(x, y, z), w);
+    return this.project(new THREE.Vector3(x, y, z + w * 0.4), w);
   }
 
   project(v, w) {
@@ -568,13 +701,15 @@ export class TreeScene {
     };
   }
 
-  showCard(id, visible = true) {
+  showCard(id) {
     const c = this.cards.get(id);
     if (!c) return;
     c.busy = false;
     if (!c.mesh) return;
-    c.mesh.visible = visible;
-    if (visible) this.settle(c, 0);
+    c.mesh.visible = true;
+    this.settle(c, 0);
+    const { token } = c;
+    this.tween(0.45, (k) => { if (c.token === token) c.mesh.scale.setScalar(c.slot.w * (0.75 + 0.25 * back(k))); });
   }
 
   // 抽籤時所有照片繞著樹飛一圈再回來
@@ -601,7 +736,7 @@ export class TreeScene {
   }
 
   /* ---------- 樹上的祝福 ---------- */
-  freeSpot() {
+  freeSpot(facingOnly) {
     // 共 64 個位置，優先選現在面向觀眾的空位
     if (!this.spots) {
       this.spots = Array.from({ length: 64 }, (_, i) => {
@@ -613,6 +748,8 @@ export class TreeScene {
     const facing = (s) => Math.sin(s.a) * Math.cos(this.tree.rotation.y) - Math.cos(s.a) * Math.sin(this.tree.rotation.y);
     const free = this.spots.filter((s) => !s.used);
     if (!free.length) return null;
+    // 一開始就有的卡片平均掛滿整棵樹，轉到背面也看得到
+    if (!facingOnly) return free[Math.floor(Math.random() * free.length)];
     const front = free.filter((s) => facing(s) > 0.75);
     if (front.length) return front[Math.floor(Math.random() * front.length)];
     return free.sort((p, q) => facing(q) - facing(p))[0];
@@ -620,10 +757,10 @@ export class TreeScene {
 
   addWish(wish, { hidden = false } = {}) {
     if (this.tags.has(wish.id)) return;
-    let spot = this.freeSpot();
+    let spot = this.freeSpot(hidden);
     if (!spot) {
       this.removeWish(this.tags.keys().next().value);
-      spot = this.freeSpot();
+      spot = this.freeSpot(hidden);
     }
     spot.used = wish.id;
     const holder = new THREE.Group();

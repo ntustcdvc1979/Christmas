@@ -67,9 +67,12 @@
 
     <div id="pane-wish" role="tabpanel" aria-labelledby="tab-wish" hidden>
       <form id="wish-form" novalidate>
-        <div class="tag">
-          <label class="sr" for="wish">祝福內容</label>
-          <textarea id="wish" maxlength="60" rows="4" placeholder="寫下想對大家說的祝福" required></textarea>
+        <fieldset id="questions">
+          <legend>選一個問題，寫一張卡片</legend>
+        </fieldset>
+        <div class="tag" id="tag">
+          <label id="wish-label" for="wish"></label>
+          <textarea id="wish" maxlength="80" rows="4" placeholder="寫下你的答案" required></textarea>
           <label class="sr" for="wisher">署名</label>
           <input id="wisher" maxlength="20" placeholder="署名" required>
         </div>

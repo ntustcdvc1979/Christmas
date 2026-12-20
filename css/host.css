@@ -35,6 +35,7 @@ li + li { border-top: 2px dashed var(--peach-deep); }
 li img { width: 60px; height: 60px; object-fit: cover; border-radius: 10px; border: 2px solid var(--ink); flex: none; }
 li div { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 li div span { display: block; color: var(--ink-soft); white-space: pre-line; }
+li em { font-style: normal; font-size: .92rem; display: inline-block; padding: 1px 10px; margin: 2px 8px; border-radius: 8px; }
 li .link { flex: none; padding: 0 8px; }
 li.dup b { color: var(--red); }
 .empty { color: var(--ink-soft); padding-top: 8px; }

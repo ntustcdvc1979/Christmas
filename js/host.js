@@ -2,6 +2,7 @@ import {
   connect, emulated, fs, paths, revealId, onAuthStateChanged,
   GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut,
 } from './firebase.js';
+import { questionOf } from './questions.js';
 import { drawCircle, receiverOf, duplicateNames } from './draw.js';
 
 const $ = (id) => document.getElementById(id);
@@ -286,6 +287,13 @@ function renderWishes() {
   $('no-wishes').hidden = wishes.size > 0;
   $('wishes').replaceChildren(...[...wishes].reverse().map(([id, w]) => {
     const li = item(w.name, w.text);
+    const { text, color } = questionOf(w);
+    if (text) {
+      const tag = document.createElement('em');
+      tag.textContent = text;
+      tag.style.background = color;
+      li.querySelector('b').after(tag);
+    }
     li.append(button('刪除', `刪除${w.name}的祝福`, async () => {
       if (await ask(`刪除${w.name}的祝福？`, '刪除')) act(() => fs.deleteDoc(fs.doc(paths.wishes(db), id)));
     }));

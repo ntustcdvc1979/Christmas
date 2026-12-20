@@ -33,14 +33,28 @@ input:not([type=file]), textarea {
 .error:empty, .note:empty { display: none; }
 .note { text-align: center; padding: 8px 0 16px; position: relative; }
 
+fieldset { border: 0; padding: 0; min-width: 0; display: grid; gap: 10px; }
+legend { padding: 0 0 10px; font-size: 1.05rem; }
+.question {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; position: relative;
+  min-height: 52px; padding: 8px 14px; line-height: 1.35; cursor: pointer;
+  background: var(--q); border: 2px solid transparent; border-radius: 14px;
+}
+.question input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.question:has(:checked) { border-color: var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.question:has(:focus-visible) { outline: 3px solid var(--green); outline-offset: 3px; }
+.question small { flex: none; font-size: .9rem; }
+
 .tag {
-  padding: 44px 20px 18px; background: var(--paper); border: 3px solid var(--ink);
+  padding: 44px 20px 18px; background: var(--q, var(--paper)); border: 3px solid var(--ink);
   border-radius: 60px 60px 18px 18px; position: relative;
 }
 .tag::before {
   content: ''; position: absolute; top: 14px; left: 50%; translate: -50% 0;
-  width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--ink); background: var(--gold);
+  width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--ink); background: var(--cream);
 }
+.tag label:not(.sr) { display: block; text-align: center; line-height: 1.4; }
+.tag ::placeholder { color: #6b4234; }
 .tag textarea, .tag input { border: 0; background: none; text-align: center; border-radius: 8px; }
 .tag :focus-visible { outline: none; }
 .tag:focus-within { outline: 3px solid var(--green); outline-offset: 3px; }

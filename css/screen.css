@@ -2,21 +2,29 @@
 :root { --u: min(1vh, .5625vw); }
 html, body { height: 100%; overflow: hidden; background: var(--night); }
 body { font-size: calc(2.6 * var(--u)); }
-#scene { position: fixed; inset: 0; width: 100%; height: 100%; }
+#scene { touch-action: none; cursor: grab; position: fixed; inset: 0; width: 100%; height: 100%; }
 .label { border-width: calc(.5 * var(--u)); border-radius: calc(4 * var(--u)); box-shadow: 0 0 0 calc(.8 * var(--u)) var(--cream), 0 calc(1.6 * var(--u)) calc(4 * var(--u)) rgba(10, 12, 40, .4); }
 .label::before { inset: calc(.8 * var(--u)); border-width: calc(.25 * var(--u)); border-radius: calc(2.8 * var(--u)); }
 
+#title, #legend { pointer-events: none; }
 #title { position: fixed; left: calc(5 * var(--u)); top: calc(5 * var(--u)); transition: opacity .6s; }
 #title h1 { font-weight: 400; line-height: 1.08; paint-order: stroke fill; -webkit-text-stroke: calc(2.4 * var(--u)) var(--cream); filter: drop-shadow(0 calc(.6 * var(--u)) 0 rgba(10, 12, 40, .45)); }
 #title h1 span, #title h1 b { display: block; font-weight: 400; }
 #title h1 span { font-size: calc(9 * var(--u)); color: var(--green); padding-left: calc(3 * var(--u)); }
 #title h1 b { font-size: calc(12.5 * var(--u)); color: var(--red); margin-top: calc(1 * var(--u)); }
-#title p { color: var(--cream); font-size: calc(3.2 * var(--u)); margin: calc(2.4 * var(--u)) 0 0 calc(1 * var(--u)); }
+#title p { color: var(--cream); text-shadow: 0 0 calc(1 * var(--u)) var(--night), 0 0 calc(.5 * var(--u)) var(--night); font-size: calc(3.2 * var(--u)); margin: calc(2.4 * var(--u)) 0 0 calc(1 * var(--u)); }
 .ribbon {
   display: inline-block; padding: calc(.5 * var(--u)) calc(3.4 * var(--u)); margin-bottom: calc(1.6 * var(--u));
   background: var(--red); color: #fff; font-size: calc(4.2 * var(--u)); rotate: -5deg;
   clip-path: polygon(0 0, 100% 0, calc(100% - 1.4 * var(--u)) 50%, 100% 100%, 0 100%, calc(1.4 * var(--u)) 50%);
 }
+
+#legend {
+  position: fixed; left: calc(6 * var(--u)); top: calc(50 * var(--u)); list-style: none; padding: 0;
+  display: grid; gap: calc(1.5 * var(--u)); justify-items: start; font-size: calc(2.5 * var(--u)); transition: opacity .6s;
+}
+#legend li { background: var(--q); border: calc(.35 * var(--u)) solid var(--ink); border-radius: calc(1.6 * var(--u)); padding: calc(.6 * var(--u)) calc(1.8 * var(--u)); line-height: 1.4; }
+body[data-phase=exchange] #legend, body[data-phase=done] #legend { opacity: 0; }
 
 #join {
   position: fixed; right: calc(5 * var(--u)); top: calc(5.5 * var(--u)); width: calc(31 * var(--u));
@@ -48,21 +56,32 @@ body[data-phase=exchange] #title, body[data-phase=done] #title { opacity: 0; }
 .wish {
   width: calc(44 * var(--u)); min-height: calc(50 * var(--u)); padding: calc(13 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u));
   display: flex; flex-direction: column; justify-content: space-between; text-align: center;
-  background: var(--paper); border: calc(.7 * var(--u)) solid var(--ink);
+  position: relative; background: var(--q, var(--paper)); border: calc(.7 * var(--u)) solid var(--ink);
   border-radius: calc(16 * var(--u)) calc(16 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u));
   box-shadow: 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(10, 12, 40, .45);
 }
 .wish::before {
   content: ''; position: absolute; top: calc(4 * var(--u)); left: 50%; translate: -50% 0; width: calc(4.4 * var(--u)); height: calc(4.4 * var(--u));
-  border-radius: 50%; background: var(--gold); border: calc(.7 * var(--u)) solid var(--ink);
+  border-radius: 50%; background: var(--paper); border: calc(.7 * var(--u)) solid var(--ink);
 }
+.wish em { text-wrap: balance; font-style: normal; font-size: calc(3 * var(--u)); line-height: 1.35; padding-bottom: calc(1.4 * var(--u)); border-bottom: calc(.3 * var(--u)) dashed var(--ink); }
+.wish em:empty { display: none; }
 .wish p { font-size: calc(5 * var(--u)); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; margin: auto 0; }
 .wish p.short { font-size: calc(7.4 * var(--u)); }
 .wish p.long { font-size: calc(3.8 * var(--u)); }
-.wish span { color: var(--red); font-size: calc(3.8 * var(--u)); padding-top: calc(2 * var(--u)); }
+.wish span { color: var(--red-deep); font-size: calc(3.8 * var(--u)); padding-top: calc(2 * var(--u)); }
 .box { width: calc(40 * var(--u)); overflow: visible; }
 .box .lid { transform-box: fill-box; transform-origin: 90% 90%; }
 .bit { width: calc(2.2 * var(--u)); height: calc(2.2 * var(--u)); }
+
+/* ---------- 點擊查看 ---------- */
+#detail { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: calc(4 * var(--u)); background: rgba(14, 20, 54, .62); animation: dim .3s; cursor: pointer; }
+#detail .polaroid.big { width: calc(58 * var(--u)); }
+#detail .polaroid small { white-space: pre-line; line-height: 1.4; }
+#detail strong { display: block; font-weight: 400; color: var(--red); font-size: calc(4.2 * var(--u)); }
+#detail .wish { width: calc(62 * var(--u)); min-height: calc(62 * var(--u)); }
+#detail .wish em { font-size: calc(3.7 * var(--u)); }
+#detail-close { min-height: 48px; padding: 6px 30px; font-size: 20px; border-radius: 99px; color: var(--ink); background: var(--cream); border: 2px solid var(--ink); }
 
 /* ---------- 公布 ---------- */
 #reveal, #circle { position: fixed; inset: 0; background: rgba(14, 20, 54, .62); animation: dim .5s; }

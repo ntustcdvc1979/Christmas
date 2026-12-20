@@ -1,5 +1,6 @@
 import { guest, fs, paths } from './firebase.js';
 import { shrink } from './photo.js';
+import { QUESTIONS } from './questions.js';
 
 const $ = (id) => document.getElementById(id);
 const ready = guest();
@@ -155,12 +156,41 @@ $('gift-form').onsubmit = async (e) => {
 };
 
 $('wisher').value = localStorage.getItem('name') || '';
+
+/* ---------- 祝福卡片：一個問題、一個答案、一張卡片 ---------- */
+let q = 0;
+const answered = new Set();
+QUESTIONS.forEach((item, i) => {
+  const label = document.createElement('label');
+  label.className = 'question';
+  label.style.setProperty('--q', item.color);
+  const radio = document.createElement('input');
+  radio.type = 'radio';
+  radio.name = 'question';
+  radio.value = i;
+  radio.onchange = () => pick(i);
+  const text = document.createElement('span');
+  text.textContent = item.text;
+  label.append(radio, text, document.createElement('small'));
+  $('questions').append(label);
+});
+function pick(i) {
+  q = i;
+  $('questions').querySelectorAll('input')[i].checked = true;
+  $('tag').style.setProperty('--q', QUESTIONS[i].color);
+  $('wish-label').textContent = QUESTIONS[i].text;
+}
+function markAnswered() {
+  $('questions').querySelectorAll('small').forEach((el, i) => { el.textContent = answered.has(i) ? '已掛上' : ''; });
+}
+pick(0);
+
 $('wish-form').onsubmit = async (e) => {
   e.preventDefault();
   const err = $('wish-error');
   const text = $('wish').value.trim().replace(/\n{2,}/g, '\n');
   const name = $('wisher').value.trim();
-  if (!text) { err.textContent = '請先寫下祝福。'; $('wish').focus(); return; }
+  if (!text) { err.textContent = '請先寫下你的答案。'; $('wish').focus(); return; }
   if (!name) { err.textContent = '請留下署名。'; $('wisher').focus(); return; }
   err.textContent = '';
   $('wish-done').textContent = '';
@@ -168,13 +198,19 @@ $('wish-form').onsubmit = async (e) => {
   btn.disabled = true;
   try {
     const { db, uid } = await ready;
-    await fs.addDoc(paths.wishes(db), { name, text, ownerUid: uid, createdAt: fs.serverTimestamp() });
+    await fs.addDoc(paths.wishes(db), { name, text, q, ownerUid: uid, createdAt: fs.serverTimestamp() });
     const tag = document.querySelector('.tag');
     tag.classList.add('flying');
     await new Promise((r) => { setTimeout(r, 950); });
     $('wish').value = '';
     tag.classList.remove('flying');
-    $('wish-done').textContent = '祝福飛上聖誕樹了，抬頭看投影幕！';
+    answered.add(q);
+    markAnswered();
+    const next = QUESTIONS.findIndex((_, i) => !answered.has(i));
+    $('wish-done').textContent = next < 0
+      ? '三張卡片都飛上聖誕樹了，抬頭看投影幕！'
+      : '卡片飛上聖誕樹了，抬頭看投影幕！還可以再寫下一題。';
+    if (next >= 0) pick(next);
   } catch (ex) {
     console.error(ex);
     err.textContent = '沒有送出成功，請檢查網路後再按一次。';
@@ -224,6 +260,11 @@ try {
     if (editing && !mine.has(editing)) resetForm();
     render();
     renderResult();
+  });
+  fs.onSnapshot(fs.query(paths.wishes(db), fs.where('ownerUid', '==', uid)), (snap) => {
+    answered.clear();
+    snap.docs.forEach((d) => answered.add(d.data().q));
+    markAnswered();
   });
   fs.onSnapshot(paths.state(db), (snap) => {
     const s = snap.data();

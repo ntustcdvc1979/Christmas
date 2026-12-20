@@ -1,6 +1,7 @@
 import { guest, fs, paths } from './firebase.js';
 import { MusicBox } from './music.js';
 import { TreeScene } from './scene.js';
+import { QUESTIONS, questionOf } from './questions.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -8,6 +9,13 @@ const u = () => Math.min(innerHeight, innerWidth * 0.5625) / 100;
 
 await Promise.race([document.fonts.load('40px Huninn', '聖誕快樂'), wait(4000)]).catch(() => {});
 const scene = new TreeScene($('scene'));
+
+for (const item of QUESTIONS) {
+  const li = document.createElement('li');
+  li.textContent = item.text;
+  li.style.setProperty('--q', item.color);
+  $('legend').append(li);
+}
 
 /* ---------- 音樂 ---------- */
 const music = new MusicBox(() => { drawMusic(); report(); });
@@ -71,6 +79,18 @@ function polaroid(g, caption = true) {
   }
   return el;
 }
+function wishCard(w) {
+  const el = html('<div class="wish"><em></em><p></p><span></span></div>');
+  const [q, p, s] = el.children;
+  const { text, color } = questionOf(w);
+  el.style.setProperty('--q', color);
+  q.textContent = text;
+  p.textContent = w.text;
+  p.classList.toggle('long', w.text.length > 24);
+  p.classList.toggle('short', w.text.length <= 10);
+  s.textContent = w.name;
+  return el;
+}
 const play = (el, frames, opt) => el.animate(frames, { fill: 'both', ...opt }).finished.catch(() => {});
 
 function burst(x, y, n = 26) {
@@ -106,6 +126,7 @@ function enqueue(job) {
 async function pump() {
   running = true;
   while (queue.length) {
+    while (viewing) await wait(200);   // 有人在看大圖時先等一下
     const job = queue.shift();
     try { await job(); } catch (e) { console.error(e); }
   }
@@ -156,12 +177,7 @@ async function wishArrives(id) {
   if (!wishes.has(id)) return;
   if (phase !== 'collect') { scene.showWish(id); return; }
   const w = wishes.get(id);
-  const el = html('<div class="wish"><p></p><span></span></div>');
-  const [p, s] = el.children;
-  p.textContent = w.text;
-  p.classList.toggle('long', w.text.length > 24);
-  p.classList.toggle('short', w.text.length <= 10);
-  s.textContent = w.name;
+  const el = wishCard(w);
   $('fx').append(el);
   const x = innerWidth / 2;
   const y = innerHeight * 0.46;
@@ -252,7 +268,6 @@ async function playReveal(step) {
   const n = name.getBoundingClientRect();
   burst(n.x + n.width / 2, n.y + n.height / 2, 44);
   music.fanfare();
-  markCards();
 }
 function fitName(el) {
   el.style.fontSize = '';
@@ -260,21 +275,44 @@ function fitName(el) {
   if (el.scrollWidth > max) el.style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * (max / el.scrollWidth) * 0.98}px`;
 }
 
-// 已公布的照片標上「誰 → 誰」
-const marked = new Map();
-function markCards() {
-  const to = new Map();
-  if (state && state.phase !== 'collect') {
-    const last = state.phase === 'done' ? Infinity : state.step;
-    for (const [i, r] of reveals) if (i <= last) to.set(r.giftId, r.receiver);
+/* ---------- 點擊查看 ---------- */
+let viewing = null;
+let closer;
+async function openDetail({ kind, id }) {
+  const data = (kind === 'gift' ? gifts : wishes).get(id);
+  if (!data || viewing) return;
+  viewing = { kind, id };
+  const from = kind === 'gift' ? scene.cardRect(id) : scene.wishRect(id);
+  const card = kind === 'gift' ? polaroid(data) : wishCard(data);
+  if (kind === 'gift') {
+    const r = [...reveals.values()].find((v) => v.giftId === id && (state?.phase === 'done' || v.index <= state?.step));
+    if (r) {
+      const to = document.createElement('strong');
+      to.textContent = `送給 ${r.receiver}`;
+      card.querySelector('p').append(to);
+    }
   }
-  for (const [id, g] of gifts) {
-    const t = to.get(id) ?? null;
-    if ((marked.get(id) ?? null) === t) continue;
-    marked.set(id, t);
-    scene.setGift({ id, ...g }, { to: t });
+  $('detail-card').replaceChildren(card);
+  $('detail').hidden = false;
+  $('detail-close').focus({ preventScroll: true });
+  clearTimeout(closer);
+  closer = setTimeout(closeDetail, 25_000);   // 沒人關掉也會自動回到聖誕樹
+  const b = card.getBoundingClientRect();
+  if (from) {
+    play(card, [
+      { transform: `translate(${from.x - b.x - b.width / 2}px,${from.y - b.y - b.height / 2}px) scale(${from.w / b.width})` },
+      { transform: 'none' },
+    ], { duration: 480, easing: 'cubic-bezier(.2,1.2,.4,1)' });
   }
 }
+function closeDetail() {
+  clearTimeout(closer);
+  viewing = null;
+  $('detail').hidden = true;
+}
+scene.onPick = openDetail;
+$('detail').onclick = closeDetail;
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && viewing) closeDetail(); });
 
 function banner(text, small, low) {
   const b = $('banner');
@@ -351,7 +389,6 @@ function showCircle() {
   ring.innerHTML = '<defs><marker id="tip" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 10 5 0 10z"/></marker></defs>'
     + d.split('M').filter(Boolean).map((p) => `<path d="M${p}" marker-end="url(#tip)"/>`).join('');
   music.fanfare();
-  markCards();
 }
 addEventListener('resize', () => { if (state?.phase === 'done') showCircle(); });
 
@@ -364,27 +401,16 @@ function update() {
   if (phase === 'exchange' && s.step >= 0 && reveals.get(s.step)?.round !== s.round) return; // 等配對資料到
   if (phase === 'done' && [...reveals.values()].filter((r) => r.round === s.round).length < s.total) return;
   shown = key;
+  closeDetail();
   if (phase === 'collect') {
     run += 1;
     for (const id of ['reveal', 'circle', 'banner']) $(id).hidden = true;
-    markCards();
   } else if (phase === 'drawing') {
     run += 1;
   } else if (phase === 'exchange') {
     if (s.step < 0) playStart(); else playReveal(s.step);
-    markBefore(s.step);
   } else showCircle();
 }
-// 重新整理或按「上一個」時，先把更早公布的照片標好
-function markBefore(step) {
-  for (const [i, r] of reveals) {
-    if (i < step && marked.get(r.giftId) !== r.receiver && gifts.has(r.giftId)) {
-      marked.set(r.giftId, r.receiver);
-      scene.setGift({ id: r.giftId, ...gifts.get(r.giftId) }, { to: r.receiver });
-    }
-  }
-}
-
 /* ---------- 即時同步 ---------- */
 function problem(text) { $('problem').textContent = text; $('problem').hidden = !text; }
 addEventListener('offline', () => problem('網路斷線了，恢復後會自動接續。'));
@@ -402,13 +428,13 @@ try {
     fs.onSnapshot(byTime(paths.gifts(db)), (snap) => {
       for (const { type, doc } of snap.docChanges()) {
         const { id } = doc;
-        if (type === 'removed') { gifts.delete(id); marked.delete(id); scene.removeGift(id); continue; }
+        if (type === 'removed') { if (viewing?.id === id) closeDetail(); gifts.delete(id); scene.removeGift(id); continue; }
         const g = doc.data();
         gifts.set(id, g);
         if (type === 'added' && !firstGifts) {
           scene.setGift({ id, ...g }, { hidden: true });
           enqueue(() => giftArrives(id));
-        } else scene.setGift({ id, ...g }, { to: marked.get(id) ?? null });
+        } else scene.setGift({ id, ...g });
       }
       firstGifts = false;
       $('count').textContent = gifts.size ? `樹下有 ${gifts.size} 份禮物` : '';
@@ -420,7 +446,7 @@ try {
   fs.onSnapshot(byTime(paths.wishes(db)), (snap) => {
     for (const { type, doc } of snap.docChanges()) {
       const { id } = doc;
-      if (type === 'removed') { wishes.delete(id); scene.removeWish(id); continue; }
+      if (type === 'removed') { if (viewing?.id === id) closeDetail(); wishes.delete(id); scene.removeWish(id); continue; }
       if (type !== 'added') continue;
       wishes.set(id, doc.data());
       scene.addWish({ id, ...doc.data() }, { hidden: !firstWishes });
