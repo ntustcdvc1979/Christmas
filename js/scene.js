@@ -1,6 +1,6 @@
 // 投影幕的 3D 場景：聖誕樹、下雪、樹下的禮物照片、樹上的祝福吊牌。
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js';
-import { questionOf } from './questions.js';
+import { questionOf, weight } from './questions.js';
 
 const C = {
   ink: 0x4a1c12, green: 0x3d8a4d, greenDark: 0x24572f, red: 0xd8281f, gold: 0xfbc740,
@@ -111,7 +111,152 @@ const surface = (y) => {
   return TREE.r * (1 - t) * 0.94 + 0.22;
 };
 
-function makeTree(bulbs) {
+/* ---------- 吊飾 ---------- */
+// 把幾個上色的零件合成一個模型，數量多也不會拖慢畫面
+function merge(parts) {
+  const out = { position: [], normal: [], color: [] };
+  const c = new THREE.Color();
+  const push = (to, from) => { for (const v of from) to.push(v); };
+  for (const [geo, color, [x = 0, y = 0, z = 0] = [], turn = 0] of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    g.rotateZ(turn).translate(x, y, z);
+    c.set(color);
+    push(out.position, g.attributes.position.array);
+    push(out.normal, g.attributes.normal.array);
+    for (let i = 0; i < g.attributes.position.count; i++) out.color.push(c.r, c.g, c.b);
+  }
+  const geo = new THREE.BufferGeometry();
+  for (const k in out) geo.setAttribute(k, new THREE.Float32BufferAttribute(out[k], 3));
+  return geo;
+}
+// 有圓邊的薄片，正面朝 z
+function slab(shape, depth, bevel = 0.03) {
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 14,
+  });
+  return g.translate(0, 0, -depth / 2);
+}
+const disc = (r) => new THREE.Shape().absarc(0, 0, r, 0, Math.PI * 2);
+function pill(w, h, r = Math.min(w, h) / 2 - 0.001) {
+  const p = new THREE.Shape();
+  p.absarc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2);
+  p.absarc(r - w / 2, h / 2 - r, r, Math.PI / 2, Math.PI);
+  p.absarc(r - w / 2, r - h / 2, r, Math.PI, Math.PI * 1.5);
+  p.absarc(w / 2 - r, r - h / 2, r, Math.PI * 1.5, Math.PI * 2);
+  return p;
+}
+const dot = (r) => new THREE.SphereGeometry(r, 14, 10);
+const STRING = [new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6), C.ink, [0, -0.06]];
+
+// 每種吊飾都以掛繩頂端為原點往下垂，共用模型和材質
+function ornaments() {
+  const paint = toon(0xffffff, { vertexColors: true });
+  const maker = (geo, ...extra) => () => {
+    const o = inked(geo, paint, true);
+    for (const [g, m] of extra) o.add(inked(g, m, true));
+    return o;
+  };
+  const bow = (y, color) => [
+    [dot(0.085).scale(1.25, 0.8, 0.7), color, [-0.1, y, 0.06], 0.35],
+    [dot(0.085).scale(1.25, 0.8, 0.7), color, [0.1, y, 0.06], -0.35],
+    [dot(0.05), color, [0, y, 0.1]],
+  ];
+
+  const ball = (color) => merge([
+    STRING, [new THREE.CylinderGeometry(0.06, 0.06, 0.08, 12), C.gold, [0, -0.17]],
+    [new THREE.SphereGeometry(0.23, 24, 18), color, [0, -0.41]], [dot(0.05), 0xffffff, [-0.09, -0.31, 0.175]],
+  ]);
+
+  // 拐杖糖：紅白斜紋
+  const path = new THREE.CurvePath();
+  path.add(new THREE.LineCurve3(new THREE.Vector3(-0.2, -1.02, 0), new THREE.Vector3(-0.2, -0.36, 0)));
+  path.add(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => {
+    const a = Math.PI * (1 - i / 12);
+    return new THREE.Vector3(Math.cos(a) * 0.2, -0.36 + Math.sin(a) * 0.2, 0);
+  })));
+  path.add(new THREE.LineCurve3(new THREE.Vector3(0.2, -0.36, 0), new THREE.Vector3(0.2, -0.46, 0)));
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fffaf4';
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#d8281f';
+  for (const x of [-64, 0, 64]) {
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 32, 0); g.lineTo(x + 96, 64); g.lineTo(x + 64, 64); g.fill();
+  }
+  const stripes = new THREE.CanvasTexture(c);
+  stripes.colorSpace = THREE.SRGBColorSpace;
+  stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping;
+  stripes.repeat.set(7, 1);
+  const cane = maker(
+    merge([STRING, [dot(0.075), 0xfffaf4, [-0.2, -1.02]], [dot(0.075), C.red, [0.2, -0.46]],
+      ...bow(-0.62, 0x357c45).map(([q, col, [x, y, z]], i) => [q, col, [x - 0.2, y, z + 0.03], i ? (i === 1 ? -0.35 : 0) : 0.35])]),
+    [new THREE.TubeGeometry(path, 60, 0.075, 12), toon(0xffffff, { map: stripes })],
+  );
+
+  // 聖誕襪
+  const foot = new THREE.Shape();
+  foot.moveTo(-0.17, -0.2);
+  foot.lineTo(0.17, -0.2);
+  foot.lineTo(0.17, -0.5);
+  foot.quadraticCurveTo(0.19, -0.6, 0.32, -0.62);
+  foot.bezierCurveTo(0.52, -0.64, 0.53, -0.92, 0.3, -0.92);
+  foot.lineTo(0, -0.92);
+  foot.quadraticCurveTo(-0.21, -0.92, -0.17, -0.66);
+  foot.closePath();
+  const sock = (main, trim) => merge([
+    STRING, [slab(foot, 0.12, 0.05), main],
+    [slab(pill(0.42, 0.15), 0.2, 0.04), 0xfffaf4, [0, -0.22]],
+    [slab(pill(0.36, 0.06, 0.02), 0.14, 0.05), trim, [0, -0.46]],
+    [slab(disc(0.115), 0.14, 0.05), trim, [0.34, -0.775]],
+    [slab(disc(0.08), 0.14, 0.05), trim, [-0.06, -0.8]],
+  ]);
+  const socks = [maker(sock(C.red, 0x357c45)), maker(sock(0x4d7fc4, C.gold))];
+  let pair = 0;
+
+  // 薑餅人
+  const dough = 0xc07a3e;
+  const icing = 0xfffaf4;
+  const ginger = maker(merge([
+    STRING,
+    [slab(disc(0.17), 0.1), dough, [0, -0.32]],
+    [slab(pill(0.28, 0.4, 0.12), 0.1), dough, [0, -0.64]],
+    [slab(pill(0.66, 0.15), 0.1), dough, [0, -0.57]],
+    [slab(pill(0.15, 0.36), 0.1), dough, [-0.12, -0.88], -0.28],
+    [slab(pill(0.15, 0.36), 0.1), dough, [0.12, -0.88], 0.28],
+    [dot(0.026), C.ink, [-0.065, -0.29, 0.085]], [dot(0.026), C.ink, [0.065, -0.29, 0.085]],
+    [new THREE.TorusGeometry(0.075, 0.014, 6, 14, Math.PI), icing, [0, -0.345, 0.085], Math.PI],
+    [dot(0.034), C.red, [0, -0.56, 0.085]], [dot(0.034), 0x357c45, [0, -0.69, 0.085]],
+    [slab(pill(0.03, 0.16), 0.11), icing, [-0.25, -0.57]], [slab(pill(0.03, 0.16), 0.11), icing, [0.25, -0.57]],
+    [slab(pill(0.16, 0.03), 0.11), icing, [-0.15, -0.96], -0.28], [slab(pill(0.16, 0.03), 0.11), icing, [0.15, -0.96], 0.28],
+  ]));
+
+  // 鈴鐺
+  const bell = maker(merge([
+    STRING,
+    [new THREE.LatheGeometry([[0, -0.74], [0.31, -0.74], [0.31, -0.69], [0.24, -0.58], [0.2, -0.42], [0.15, -0.27], [0.07, -0.19], [0, -0.18]]
+      .map(([x, y]) => new THREE.Vector2(x, y)), 26), C.gold],
+    [dot(0.08), 0xd9902a, [0, -0.76]],
+    ...bow(-0.2, C.red).map(([q, col, [x, y, z], turn]) => [q, col, [x, y, z + 0.06], turn]),
+  ]));
+
+  // 雪花
+  const bars = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + Math.PI / 2;
+    const at = (d, off = 0) => [Math.cos(a) * d - Math.sin(a) * off, -0.5 + Math.sin(a) * d + Math.cos(a) * off];
+    bars.push([slab(pill(0.36, 0.055), 0.04, 0.015), 0xeaf4ff, at(0.18), a]);
+    bars.push([slab(pill(0.16, 0.045), 0.04, 0.015), 0xeaf4ff, at(0.27, 0.05), a + 0.8]);
+    bars.push([slab(pill(0.16, 0.045), 0.04, 0.015), 0xeaf4ff, at(0.27, -0.05), a - 0.8]);
+  }
+  const flakes = maker(merge([STRING, ...bars, [slab(disc(0.06), 0.06, 0.02), 0xa9d4f7, [0, -0.5]]]));
+
+  return {
+    cane, ginger, bell, flake: flakes, red: maker(ball(C.red)), gold: maker(ball(C.gold)), sock: () => socks[pair++ % 2](),
+  };
+}
+
+function makeTree(bulbs, hung) {
   const tree = new THREE.Group();
   const trunk = inked(new THREE.CylinderGeometry(0.5, 0.66, 2.6, 20), toon(C.trunk));
   trunk.position.y = 1.2;
@@ -153,21 +298,23 @@ function makeTree(bulbs) {
     bulbs.push({ mat, glow: g, phase: Math.random() * 6.3 });
   }
 
-  // 紅色圓球
-  const ball = new THREE.SphereGeometry(0.25, 24, 18);
-  const shine = new THREE.SphereGeometry(0.06, 10, 8);
-  for (let i = 0; i < 26; i++) {
-    const t = (i + 0.5) / 26;
-    const y = TREE.base + 0.25 + t ** 1.25 * 5.9;
+  // 吊飾：同一種不會掛在隔壁，越往上越小
+  const makers = ornaments();
+  const order = ['cane', 'red', 'sock', 'flake', 'ginger', 'gold', 'bell'];
+  for (let i = 0; i < 42; i++) {
+    const t = (i + 0.5) / 42;
+    const y = TREE.base + 0.75 + t ** 1.2 * 5.7;
     const a = i * 2.39996 + 0.6;
-    const r = surface(y) + 0.14;
-    const o = inked(ball, toon(i % 4 === 3 ? C.gold : C.red), true);
-    o.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-    o.scale.setScalar(1 - t * 0.35);
-    const s = new THREE.Mesh(shine, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    s.position.set(Math.cos(a) * 0.2 - Math.sin(a) * -0.08, 0.13, Math.sin(a) * 0.2 - Math.cos(a) * 0.08);
-    o.add(s);
-    tree.add(o);
+    const r = surface(y) + 0.32;
+    const hook = new THREE.Group();
+    hook.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    hook.rotation.y = Math.PI / 2 - a;
+    hook.scale.setScalar(1.2 * (1 - t * 0.35));
+    const o = makers[order[i % order.length]]();
+    o.rotation.x = -0.4;   // 順著樹的斜面垂掛
+    hook.add(o);
+    tree.add(hook);
+    hung.push({ o, phase: i * 1.7 });
   }
   return tree;
 }
@@ -415,7 +562,7 @@ function tagTexture(wish) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   if (short) { g.font = `30px ${FONT}`; g.fillText(short, 160, 88); }
-  let size = wish.text.length <= 10 ? 64 : 52;
+  let size = weight(wish.text) <= 10 ? 64 : 52;
   let lines;
   do {
     g.font = `${size}px ${FONT}`;
@@ -449,7 +596,8 @@ export class TreeScene {
     this.key = new THREE.DirectionalLight(0xfff1d6, 2.3);
     this.scene.add(this.key, stars());
 
-    this.tree = makeTree(this.bulbs);
+    this.hung = [];
+    this.tree = makeTree(this.bulbs, this.hung);
     this.scene.add(this.tree);
     this.star = makeStar();
     this.star.position.y = TREE.top + 0.95;
@@ -560,6 +708,7 @@ export class TreeScene {
       b.glow.material.opacity = 0.25 + 0.6 * k;
       b.mat.color.setRGB(1, 0.72 + 0.24 * k, 0.35 + 0.4 * k);
     }
+    for (const { o, phase } of this.hung) o.rotation.z = Math.sin(t * 1.2 + phase) * 0.05;
     for (const tag of this.tags.values()) {
       tag.pivot.rotation.z = Math.sin(t * 1.5 + tag.phase) * (0.07 + tag.kick);
       tag.kick *= 0.985;

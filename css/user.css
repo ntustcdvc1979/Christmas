@@ -1,8 +1,14 @@
 body { background: var(--peach); min-height: 100dvh; }
 main { max-width: 480px; margin: 0 auto; padding-bottom: calc(24px + env(safe-area-inset-bottom)); overflow-x: clip; }
 .hero { width: 100%; height: auto; }
-.panel { margin: -26px 16px 0; padding: 44px 24px 28px; }
+.panel { margin: -26px 16px 0; padding: 62px 24px 28px; }
 .bow { position: absolute; top: -32px; left: 50%; width: 116px; translate: -50% 0; z-index: 1; }
+
+/* 語言決定好之前先不顯示，避免閃過另一種語言 */
+html:not(.ready) main { visibility: hidden; }
+.lang { position: absolute; top: 12px; right: 18px; display: flex; z-index: 1; }
+.lang button { min-width: 44px; min-height: 44px; padding: 0 8px; font-size: 1rem; color: var(--ink-soft); }
+.lang [aria-pressed=true] { color: var(--ink); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; text-decoration-color: var(--red); }
 
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; position: relative; }
 .tabs button {
@@ -11,7 +17,7 @@ main { max-width: 480px; margin: 0 auto; padding-bottom: calc(24px + env(safe-ar
 }
 .tabs [aria-selected=true] { background: var(--peach); color: var(--ink); border-color: var(--ink); }
 
-form { display: grid; gap: 16px; position: relative; }
+form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; position: relative; }
 .field { display: grid; gap: 4px; font-size: 1.05rem; }
 input:not([type=file]), textarea {
   width: 100%; padding: 12px 14px; font-size: 1.1rem; background: var(--paper);
@@ -43,6 +49,7 @@ legend { padding: 0 0 10px; font-size: 1.05rem; }
 .question input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
 .question:has(:checked) { border-color: var(--ink); box-shadow: 0 3px 0 var(--ink); }
 .question:has(:focus-visible) { outline: 3px solid var(--green); outline-offset: 3px; }
+.question span, #wish-label { text-wrap: balance; }
 .question small { flex: none; font-size: .9rem; }
 
 .tag {
@@ -58,7 +65,7 @@ legend { padding: 0 0 10px; font-size: 1.05rem; }
 .tag textarea, .tag input { border: 0; background: none; text-align: center; border-radius: 8px; }
 .tag :focus-visible { outline: none; }
 .tag:focus-within { outline: 3px solid var(--green); outline-offset: 3px; }
-.tag textarea { font-size: 1.35rem; line-height: 1.5; }
+.tag textarea { font-size: 1.35rem; line-height: 1.5; field-sizing: content; min-height: calc(6em + 24px); }
 .tag input { border-top: 2px dashed var(--ink-soft); border-radius: 0; }
 
 #mine { display: grid; gap: 26px; justify-items: center; }
@@ -81,3 +88,11 @@ legend { padding: 0 0 10px; font-size: 1.05rem; }
   to { transform: translateY(-110vh) rotate(16deg) scale(.4); }
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 359px) {
+  .panel { margin-inline: 10px; padding-inline: 18px; }
+  .tabs button { font-size: 1.02rem; }
+  .photo { padding-inline: 10px; }
+  .photo-actions { gap: 8px; }
+  .photo .btn { font-size: .98rem; gap: .35em; }
+}

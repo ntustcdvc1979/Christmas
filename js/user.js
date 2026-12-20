@@ -1,6 +1,7 @@
 import { guest, fs, paths } from './firebase.js';
 import { shrink } from './photo.js';
-import { QUESTIONS } from './questions.js';
+import { QUESTIONS, weight } from './questions.js';
+import { t, put, lang, onLang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const ready = guest();
@@ -14,17 +15,17 @@ let justAdded = null;
 /* ---------- 分頁 ---------- */
 const tabs = ['gift', 'wish'];
 function show(name) {
-  for (const t of tabs) {
-    $(`tab-${t}`).setAttribute('aria-selected', t === name);
-    $(`tab-${t}`).tabIndex = t === name ? 0 : -1;
-    $(`pane-${t}`).hidden = t !== name;
+  for (const tab of tabs) {
+    $(`tab-${tab}`).setAttribute('aria-selected', tab === name);
+    $(`tab-${tab}`).tabIndex = tab === name ? 0 : -1;
+    $(`pane-${tab}`).hidden = tab !== name;
   }
 }
-for (const t of tabs) {
-  $(`tab-${t}`).onclick = () => show(t);
-  $(`tab-${t}`).onkeydown = (e) => {
+for (const tab of tabs) {
+  $(`tab-${tab}`).onclick = () => show(tab);
+  $(`tab-${tab}`).onkeydown = (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const next = tabs[1 - tabs.indexOf(t)];
+    const next = tabs[1 - tabs.indexOf(tab)];
     show(next);
     $(`tab-${next}`).focus();
   };
@@ -43,14 +44,14 @@ for (const id of ['camera', 'album']) {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    $('gift-error').textContent = '';
-    $('photo-hint').textContent = '照片處理中…';
+    put($('gift-error'));
+    put($('photo-hint'), 'photoBusy');
     try {
       setPhoto(await shrink(file));
     } catch {
-      $('gift-error').textContent = '這張照片打不開，請換一張，或直接用相機拍。';
+      put($('gift-error'), 'photoBad');
     }
-    $('photo-hint').textContent = '先拍一張禮物的照片';
+    put($('photo-hint'), 'photoHint');
   };
 }
 
@@ -60,7 +61,7 @@ function polaroid(g) {
   el.className = 'polaroid card';
   const img = new Image();
   img.src = g.photo;
-  img.alt = `${g.giver}的禮物`;
+  img.alt = t('giftOf', { name: g.giver });
   const p = document.createElement('p');
   p.textContent = g.giver;
   const small = document.createElement('small');
@@ -82,7 +83,7 @@ function render() {
       row.className = 'row';
       const b = document.createElement('button');
       b.className = 'link';
-      b.textContent = '修改';
+      put(b, 'edit');
       b.onclick = () => startEdit(id);
       row.append(b);
       el.append(row);
@@ -95,7 +96,7 @@ function render() {
   $('add-more').hidden = !open || form;
   $('cancel-edit').hidden = !(adding || editing);
   $('closed').hidden = open;
-  $('gift-submit').textContent = editing ? '儲存修改' : '放到聖誕樹下';
+  put($('gift-submit'), editing ? 'save' : 'submit');
 }
 
 function startEdit(id) {
@@ -113,28 +114,26 @@ function resetForm() {
   adding = false;
   setPhoto(null);
   $('gift-form').reset();
-  $('gift-error').textContent = '';
+  put($('gift-error'));
 }
 $('add-more').onclick = () => { resetForm(); adding = true; render(); $('giver').focus(); };
 $('cancel-edit').onclick = () => { resetForm(); render(); };
 
 /* ---------- 送出 ---------- */
-const explain = (e) => (e.code === 'permission-denied'
-  ? '現在不能送出，交換可能已經開始了。'
-  : '沒有送出成功，請檢查網路後再按一次。');
+const explain = (e) => (e.code === 'permission-denied' ? 'locked' : 'failed');
 
 $('gift-form').onsubmit = async (e) => {
   e.preventDefault();
   const err = $('gift-error');
   const giver = $('giver').value.trim();
   const desc = $('desc').value.trim();
-  if (!photo) { err.textContent = '還沒有禮物的照片。'; $('photo-box').scrollIntoView({ block: 'center' }); return; }
-  if (!giver) { err.textContent = '請填送禮的人。'; $('giver').focus(); return; }
-  if (!desc) { err.textContent = '請寫一句禮物的描述。'; $('desc').focus(); return; }
-  err.textContent = '';
+  if (!photo) { put(err, 'needPhoto'); $('photo-box').scrollIntoView({ block: 'center' }); return; }
+  if (!giver) { put(err, 'needGiver'); $('giver').focus(); return; }
+  if (!desc) { put(err, 'needDesc'); $('desc').focus(); return; }
+  put(err);
   const btn = $('gift-submit');
   btn.disabled = true;
-  btn.textContent = '送出中…';
+  put(btn, 'sending');
   try {
     const { db, uid } = await ready;
     if (editing) {
@@ -149,7 +148,7 @@ $('gift-form').onsubmit = async (e) => {
     resetForm();
   } catch (ex) {
     console.error(ex);
-    err.textContent = explain(ex);
+    put(err, explain(ex));
   }
   btn.disabled = false;
   render();
@@ -159,6 +158,7 @@ $('wisher').value = localStorage.getItem('name') || '';
 
 /* ---------- 祝福卡片：一個問題、一個答案、一張卡片 ---------- */
 let q = 0;
+const ask = (item) => (lang === 'en' ? item.en : item.text);
 const answered = new Set();
 QUESTIONS.forEach((item, i) => {
   const label = document.createElement('label');
@@ -170,7 +170,6 @@ QUESTIONS.forEach((item, i) => {
   radio.value = i;
   radio.onchange = () => pick(i);
   const text = document.createElement('span');
-  text.textContent = item.text;
   label.append(radio, text, document.createElement('small'));
   $('questions').append(label);
 });
@@ -178,24 +177,33 @@ function pick(i) {
   q = i;
   $('questions').querySelectorAll('input')[i].checked = true;
   $('tag').style.setProperty('--q', QUESTIONS[i].color);
-  $('wish-label').textContent = QUESTIONS[i].text;
+  $('wish-label').textContent = ask(QUESTIONS[i]);
 }
 function markAnswered() {
-  $('questions').querySelectorAll('small').forEach((el, i) => { el.textContent = answered.has(i) ? '已掛上' : ''; });
+  $('questions').querySelectorAll('small').forEach((el, i) => { put(el, answered.has(i) && 'hung'); });
 }
-pick(0);
+function refresh() {
+  $('questions').querySelectorAll('span').forEach((el, i) => { el.textContent = ask(QUESTIONS[i]); });
+  pick(q);
+  render();
+  cards.forEach((el) => { el.querySelector('img').alt = t('giftOf', { name: el.dataset.giver }); });
+  renderResult();
+}
+onLang(refresh);
 
 $('wish-form').onsubmit = async (e) => {
   e.preventDefault();
   const err = $('wish-error');
   const text = $('wish').value.trim().replace(/\n{2,}/g, '\n');
   const name = $('wisher').value.trim();
-  if (!text) { err.textContent = '請先寫下你的答案。'; $('wish').focus(); return; }
-  if (!name) { err.textContent = '請留下署名。'; $('wisher').focus(); return; }
-  err.textContent = '';
-  $('wish-done').textContent = '';
+  if (!text) { put(err, 'needWish'); $('wish').focus(); return; }
+  if (weight(text) > 80) { put(err, 'longWish'); $('wish').focus(); return; }
+  if (!name) { put(err, 'needSign'); $('wisher').focus(); return; }
+  put(err);
+  put($('wish-done'));
   const btn = $('wish-submit');
   btn.disabled = true;
+  $('wish-form').inert = true;   // 卡片飛走前先不能換題或改字
   try {
     const { db, uid } = await ready;
     await fs.addDoc(paths.wishes(db), { name, text, q, ownerUid: uid, createdAt: fs.serverTimestamp() });
@@ -207,14 +215,13 @@ $('wish-form').onsubmit = async (e) => {
     answered.add(q);
     markAnswered();
     const next = QUESTIONS.findIndex((_, i) => !answered.has(i));
-    $('wish-done').textContent = next < 0
-      ? '三張卡片都飛上聖誕樹了，抬頭看投影幕！'
-      : '卡片飛上聖誕樹了，抬頭看投影幕！還可以再寫下一題。';
+    put($('wish-done'), next < 0 ? 'wishAll' : 'wishNext');
     if (next >= 0) pick(next);
   } catch (ex) {
     console.error(ex);
-    err.textContent = '沒有送出成功，請檢查網路後再按一次。';
+    put(err, 'failed');
   }
+  $('wish-form').inert = false;
   btn.disabled = false;
 };
 
@@ -228,6 +235,7 @@ async function loadCard(id) {
   if (!g.exists() || cards.has(id)) return;
   const el = polaroid(g.data());
   el.classList.remove('card');
+  el.dataset.giver = g.data().giver;
   cards.set(id, el);
   renderResult();
 }
@@ -243,13 +251,15 @@ function renderResult() {
     const el = document.createElement('div');
     el.className = 'result';
     const s = document.createElement('strong');
-    s.textContent = `${r.receiver}收到${r.giver}的禮物`;
+    put(s, 'got', { to: r.receiver, from: r.giver });
     el.append(s);
     if (cards.has(r.giftId)) el.append(cards.get(r.giftId));
     else loadCard(r.giftId);
     return el;
   }));
 }
+
+refresh();
 
 try {
   const { db, uid } = await ready;
@@ -280,5 +290,5 @@ try {
   });
 } catch (ex) {
   console.error(ex);
-  $('gift-error').textContent = '連不上活動主機，請重新整理頁面。';
+  put($('gift-error'), 'offline');
 }

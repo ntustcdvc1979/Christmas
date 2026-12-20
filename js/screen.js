@@ -1,7 +1,7 @@
 import { guest, fs, paths } from './firebase.js';
 import { MusicBox } from './music.js';
 import { TreeScene } from './scene.js';
-import { QUESTIONS, questionOf } from './questions.js';
+import { QUESTIONS, questionOf, weight } from './questions.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -86,8 +86,8 @@ function wishCard(w) {
   el.style.setProperty('--q', color);
   q.textContent = text;
   p.textContent = w.text;
-  p.classList.toggle('long', w.text.length > 24);
-  p.classList.toggle('short', w.text.length <= 10);
+  p.classList.toggle('long', weight(w.text) > 24);
+  p.classList.toggle('short', weight(w.text) <= 10);
   s.textContent = w.name;
   return el;
 }
