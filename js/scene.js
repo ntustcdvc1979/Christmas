@@ -47,6 +47,12 @@ function glowTexture(stops) {
   return t;
 }
 const warm = glowTexture([[0, 'rgba(255,236,170,1)'], [0.25, 'rgba(255,208,110,.55)'], [1, 'rgba(255,190,90,0)']]);
+// 星星的光：往外平滑衰減到零，才不會在夜空上看出一圈邊界
+const starlight = glowTexture(Array.from({ length: 17 }, (_, i) => {
+  const d = i / 16;
+  const a = (Math.exp(-5 * d * d) - Math.exp(-5)) / (1 - Math.exp(-5));
+  return [d, `rgba(255,${Math.round(205 - 70 * d)},${Math.round(80 - 50 * d)},${a.toFixed(3)})`];
+}));
 const flake = glowTexture([[0, 'rgba(255,255,255,1)'], [0.45, 'rgba(255,255,255,.9)'], [1, 'rgba(255,255,255,0)']]);
 
 function glow(size, opacity = 1) {
@@ -171,9 +177,7 @@ function makeStar() {
   }
   const geo = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 4 });
   geo.center();
-  const g = inked(geo, toon(C.gold, { emissive: 0x8a5a00 }));
-  g.add(glow(5, 0.75));
-  return g;
+  return inked(geo, toon(C.gold, { emissive: 0x8a5a00 }));
 }
 
 function makeBox(w, h, color, ribbon) {
@@ -367,6 +371,11 @@ export class TreeScene {
     this.star = makeStar();
     this.star.position.y = TREE.top + 0.95;
     this.scene.add(this.star);
+    // 光暈固定在星星後面，不跟著轉，避免穿過星星讓某個角突然變亮
+    this.starGlow = glow(5, 0.8);
+    this.starGlow.material.map = starlight;
+    this.starGlow.position.set(0, TREE.top + 0.95, -1.2);
+    this.scene.add(this.starGlow);
 
     const halo = glow(15, 0.5);
     halo.position.set(0, 4.4, -3.5);
@@ -431,6 +440,9 @@ export class TreeScene {
     this.camera.lookAt(0, 4.95, 0);
     this.tree.rotation.y = t * 0.09;
     this.star.rotation.y = Math.sin(t * 0.7) * 0.45;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.3);
+    this.starGlow.scale.setScalar(4.7 + 0.6 * pulse);
+    this.starGlow.material.opacity = 0.65 + 0.25 * pulse;
     for (const b of this.bulbs) {
       const k = 0.55 + 0.45 * Math.sin(t * 1.9 + b.phase);
       b.glow.material.opacity = 0.25 + 0.6 * k;
