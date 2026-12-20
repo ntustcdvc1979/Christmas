@@ -76,7 +76,7 @@ function listen() {
   stops = [
     fs.onSnapshot(byTime(paths.gifts(db)), (s) => { gifts = map(s); renderGifts(); render(); }, lost),
     fs.onSnapshot(byTime(paths.wishes(db)), (s) => { wishes = map(s); renderWishes(); }, lost),
-    fs.onSnapshot(paths.state(db), (s) => { state = s.data() || null; renderGifts(); render(); }, lost),
+    fs.onSnapshot(paths.state(db), (s) => { state = s.data() || null; renderGifts(); render(); renderTools(); }, lost),
     fs.onSnapshot(paths.draw(db), (s) => { order = s.data() || null; render(); }, lost),
     fs.onSnapshot(paths.screen(db), (s) => { screenInfo = s.data({ serverTimestamps: 'estimate' }) || null; renderTools(); }, lost),
   ];
@@ -149,11 +149,13 @@ async function act(fn) {
   render();
 }
 
+const EMPTY = { phase: 'collect', step: -1, total: 0, round: '' };
 const music = () => state?.music || { on: true, n: 0 };
+const qr = () => state?.qr !== false;   // 沒設定過就是顯示
 
 async function start() {
   // 先鎖住登記，再讀一次最新名單，避免有人在抽籤瞬間送出
-  await fs.setDoc(paths.state(db), { phase: 'drawing', step: -1, total: 0, round: '', music: music() });
+  await fs.setDoc(paths.state(db), { ...EMPTY, phase: 'drawing', music: music(), qr: qr() });
   try {
     const snap = await fs.getDocsFromServer(paths.gifts(db));
     const names = snap.docs.map((d) => d.data().giver);
@@ -201,7 +203,7 @@ async function removeAll(refs) {
   }
 }
 async function reset() {
-  await fs.setDoc(paths.state(db), { phase: 'collect', step: -1, total: 0, round: '', music: music() });
+  await fs.setDoc(paths.state(db), { ...EMPTY, music: music(), qr: qr() });
   const old = await fs.getDocsFromServer(paths.reveals(db));
   await removeAll([paths.draw(db), ...old.docs.map((d) => d.ref)]);
 }
@@ -226,12 +228,19 @@ function renderTools() {
     : online() && screenInfo.blocked ? '請到投影幕上點一下畫面，音樂才會出聲'
       : online() ? '播放中' : '投影幕開啟後播放';
   $('music').textContent = playing() ? '關閉音樂' : '播放音樂';
+  $('qr-status').textContent = !qr() ? '已隱藏'
+    : phase() === 'collect' ? '顯示在投影幕上' : '交換時自動收起，重新抽籤後會再顯示';
+  $('qr').textContent = qr() ? '隱藏 QR Code' : '顯示 QR Code';
 }
+$('qr').onclick = () => {
+  const show = !qr();
+  act(() => (state ? fs.updateDoc(paths.state(db), { qr: show }) : fs.setDoc(paths.state(db), { ...EMPTY, music: music(), qr: show })));
+};
 $('music').onclick = () => {
   const on = !playing();
   if (screenInfo) screenInfo.music = on;   // 立即反應，稍後以投影幕回報為準
   act(() => fs.setDoc(paths.state(db), {
-    ...(state || { phase: 'collect', step: -1, total: 0, round: '' }), music: { on, n: Date.now() },
+    ...(state || EMPTY), music: { on, n: Date.now() },
   }));
   renderTools();
 };

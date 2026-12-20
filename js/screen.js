@@ -396,6 +396,7 @@ function update() {
   const s = state || { phase: 'collect', step: -1, total: 0, round: '' };
   phase = s.phase;
   document.body.dataset.phase = phase;
+  document.body.classList.toggle('no-qr', s.qr === false);
   const key = `${s.round}/${s.phase}/${s.step}`;
   if (key === shown) return;
   if (phase === 'exchange' && s.step >= 0 && reveals.get(s.step)?.round !== s.round) return; // 等配對資料到
@@ -457,12 +458,14 @@ try {
 
   await gotGifts;
   let command = null;
+  let synced = false;   // 讀到主持人的設定後才開始更新畫面
   fs.onSnapshot(paths.reveals(db), (snap) => {
     reveals = new Map(snap.docs.map((d) => [d.data().index, d.data()]));
-    update();
+    if (synced) update();
   }, broken);
   fs.onSnapshot(paths.state(db), (snap) => {
     state = snap.data() || null;
+    synced = true;
     // 主持人和投影幕都能開關音樂，以最後按的為準
     const m = state?.music;
     const stamp = m ? `${m.on}${m.n}` : null;

@@ -172,16 +172,36 @@ function makeTree(bulbs) {
   return tree;
 }
 
+// 中央隆起、尖角收薄的立體星星，從側面看也好看
 function makeStar() {
-  const s = new THREE.Shape();
-  for (let i = 0; i < 10; i++) {
+  const rim = (grow, z) => Array.from({ length: 10 }, (_, i) => {
     const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
-    const r = i % 2 ? 0.42 : 0.85;
-    s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
-  }
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 4 });
-  geo.center();
-  return inked(geo, toon(C.gold, { emissive: 0x8a5a00 }));
+    const r = (i % 2 ? 0.47 : 0.98) + grow * (i % 2 ? 1 : 1.7);
+    return [Math.cos(a) * r, Math.sin(a) * r, z];
+  });
+  const shape = (grow) => {
+    const edge = 0.09 + grow;
+    const peak = 0.4 + grow;
+    const front = rim(grow, edge);
+    const back = rim(grow, -edge);
+    const pos = [];
+    for (let i = 0; i < 10; i++) {
+      const n = (i + 1) % 10;
+      pos.push(
+        ...front[i], ...front[n], 0, 0, peak,
+        ...back[n], ...back[i], 0, 0, -peak,
+        ...front[i], ...back[i], ...front[n],
+        ...front[n], ...back[i], ...back[n],
+      );
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    return geo;
+  };
+  const star = new THREE.Mesh(shape(0), toon(C.gold, { emissive: 0x8a5a00 }));
+  star.add(new THREE.Mesh(shape(0.045), new THREE.MeshBasicMaterial({ color: C.ink, side: THREE.BackSide })));
+  return star;
 }
 
 function makeBox(w, h, color, ribbon) {
@@ -433,7 +453,7 @@ export class TreeScene {
     this.scene.add(this.tree);
     this.star = makeStar();
     this.star.position.y = TREE.top + 0.95;
-    this.scene.add(this.star);
+    this.tree.add(this.star);   // 固定在樹頂，鏡頭繞行時會跟樹一起轉
     // 光暈固定在星星後面，不跟著轉，避免穿過星星讓某個角突然變亮
     this.starGlow = glow(5, 0.8);
     this.starGlow.material.map = starlight;
@@ -532,7 +552,6 @@ export class TreeScene {
     this.key.position.set(cz * -5 + sx * 9, 10, sx * 5 + cz * 9);
     this.halo.position.set(sx * -3.5, 4.4, cz * -3.5);
     this.starGlow.position.set(sx * -1.2, TREE.top + 0.95, cz * -1.2);
-    this.star.rotation.y = a + Math.sin(t * 0.7) * 0.45;   // 星星永遠面向鏡頭
     const pulse = 0.5 + 0.5 * Math.sin(t * 1.3);
     this.starGlow.scale.setScalar(4.7 + 0.6 * pulse);
     this.starGlow.material.opacity = 0.65 + 0.25 * pulse;

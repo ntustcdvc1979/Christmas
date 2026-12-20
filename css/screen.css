@@ -28,7 +28,8 @@ body[data-phase=exchange] #legend, body[data-phase=done] #legend { opacity: 0; }
 #join img { width: 100%; border-radius: calc(1.4 * var(--u)); margin-bottom: calc(1.2 * var(--u)); }
 #count { color: var(--red); white-space: nowrap; font-size: calc(2.8 * var(--u)); margin-top: calc(.6 * var(--u)); }
 #count:empty { display: none; }
-body[data-phase=exchange] #join, body[data-phase=drawing] #join, body[data-phase=done] #join { opacity: 0; transform: translateX(20%); pointer-events: none; }
+/* 還沒讀到設定前先不顯示，避免主持人關掉後重新整理時閃一下 */
+body:not([data-phase]) #join, body.no-qr #join, body[data-phase=exchange] #join, body[data-phase=drawing] #join, body[data-phase=done] #join { opacity: 0; transform: translateX(20%); pointer-events: none; }
 body[data-phase=exchange] #title, body[data-phase=done] #title { opacity: 0; }
 
 #banner {
@@ -109,9 +110,9 @@ body[data-phase=exchange] #title, body[data-phase=done] #title { opacity: 0; }
 #circle-mid b { display: block; font-weight: 400; font-size: calc(10 * var(--u)); color: var(--red); }
 #circle-mid span { font-size: calc(3.4 * var(--u)); }
 
-#controls { position: fixed; right: calc(2 * var(--u)); bottom: calc(2 * var(--u)); display: flex; gap: 10px; transition: opacity .4s; }
+#controls { position: fixed; right: calc(2 * var(--u)); bottom: calc(2 * var(--u)); display: flex; align-items: center; gap: 10px; transition: opacity .4s; }
 #controls button { min-height: 44px; padding: 6px 18px; font-size: 17px; border-radius: 99px; color: var(--ink); background: var(--cream); border: 2px solid var(--ink); }
-body[data-phase=collect] #controls { top: calc(60 * var(--u)); bottom: auto; right: calc(5 * var(--u)); width: calc(31 * var(--u)); justify-content: center; flex-wrap: wrap; }
+body[data-phase=collect]:not(.no-qr) #controls { top: calc(60 * var(--u)); bottom: auto; right: calc(5 * var(--u)); width: calc(31 * var(--u)); justify-content: center; flex-wrap: wrap; }
 body.idle #controls:not(.ask) { opacity: 0; }
 body.idle { cursor: none; }
 #controls.ask #music { background: var(--gold); font-size: max(22px, calc(3 * var(--u))); padding: 12px 28px; }
