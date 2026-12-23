@@ -388,16 +388,33 @@ function showCircle() {
   // 每段箭頭各自一條 path，marker 才會出現在每一段的尾端
   ring.innerHTML = '<defs><marker id="tip" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 10 5 0 10z"/></marker></defs>'
     + d.split('M').filter(Boolean).map((p) => `<path d="M${p}" marker-end="url(#tip)"/>`).join('');
-  music.fanfare();
+  // 同一輪只在第一次出現圓圈時放音效，來回切換不重播
+  if (cheered !== state?.round) { cheered = state?.round; music.fanfare(); }
 }
-addEventListener('resize', () => { if (state?.phase === 'done') showCircle(); });
+addEventListener('resize', () => { if (state?.phase === 'done' && view() !== 'tree') showCircle(); });
+
+// 全部公布後可以在圓圈和聖誕樹之間切換。主持人按了以主持人為準，投影幕上也能自己切
+let hostView = null;
+let localView = null;
+let cheered = null;
+const view = () => localView ?? state?.view ?? 'circle';
+$('view').onclick = (e) => {
+  e.stopPropagation();
+  localView = view() === 'tree' ? 'circle' : 'tree';
+  update();
+};
 
 function update() {
   const s = state || { phase: 'collect', step: -1, total: 0, round: '' };
   phase = s.phase;
   document.body.dataset.phase = phase;
   document.body.classList.toggle('no-qr', s.qr === false);
-  const key = `${s.round}/${s.phase}/${s.step}`;
+  if (s.view !== hostView) { hostView = s.view; localView = null; }
+  const tree = phase === 'done' && view() === 'tree';
+  document.body.classList.toggle('tree-view', tree);
+  $('view').hidden = phase !== 'done';
+  $('view').textContent = tree ? '看交換圓圈' : '回到聖誕樹';
+  const key = `${s.round}/${s.phase}/${s.step}/${tree}`;
   if (key === shown) return;
   if (phase === 'exchange' && s.step >= 0 && reveals.get(s.step)?.round !== s.round) return; // 等配對資料到
   if (phase === 'done' && [...reveals.values()].filter((r) => r.round === s.round).length < s.total) return;
@@ -410,6 +427,9 @@ function update() {
     run += 1;
   } else if (phase === 'exchange') {
     if (s.step < 0) playStart(); else playReveal(s.step);
+  } else if (tree) {
+    run += 1;
+    for (const id of ['reveal', 'circle', 'banner']) $(id).hidden = true;
   } else showCircle();
 }
 /* ---------- 即時同步 ---------- */

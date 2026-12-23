@@ -30,7 +30,7 @@ body[data-phase=exchange] #legend, body[data-phase=done] #legend { opacity: 0; }
 #count:empty { display: none; }
 /* 還沒讀到設定前先不顯示，避免主持人關掉後重新整理時閃一下 */
 body:not([data-phase]) #join, body.no-qr #join, body[data-phase=exchange] #join, body[data-phase=drawing] #join, body[data-phase=done] #join { opacity: 0; transform: translateX(20%); pointer-events: none; }
-body[data-phase=exchange] #title, body[data-phase=done] #title { opacity: 0; }
+body[data-phase=exchange] #title, body[data-phase=done]:not(.tree-view) #title { opacity: 0; }
 
 #banner {
   position: fixed; left: 50%; top: 42%; translate: -50% -50%; white-space: nowrap; text-align: center;

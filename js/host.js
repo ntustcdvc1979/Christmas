@@ -122,10 +122,11 @@ function render() {
     }
     if (order?.round !== state.round) main.disabled = true;
   } else {
+    const tree = state.view === 'tree';
     small = '全部公布完畢';
     now = '聖誕快樂！';
-    main.textContent = '交換完成';
-    main.disabled = true;
+    desc = tree ? '投影幕正在顯示聖誕樹。' : '投影幕正在顯示交換圓圈。';
+    main.textContent = tree ? '再看一次圓圈' : '回到聖誕樹';
     $('prev').hidden = false;
   }
   $('now-small').textContent = small;
@@ -178,7 +179,7 @@ async function start() {
 async function next() {
   const { order: ids, round } = order;
   const i = state.step + 1;
-  if (i >= state.total) { await fs.updateDoc(paths.state(db), { phase: 'done' }); return; }
+  if (i >= state.total) { await fs.updateDoc(paths.state(db), { phase: 'done', view: 'circle' }); return; }
   const to = receiverOf(ids, i);
   const b = fs.writeBatch(db);
   b.set(fs.doc(paths.reveals(db), revealId(i)), {
@@ -190,10 +191,11 @@ async function next() {
 
 $('main').onclick = async () => {
   if (phase() === 'exchange') { act(next); return; }
+  if (phase() === 'done') { act(() => fs.updateDoc(paths.state(db), { view: state.view === 'tree' ? 'circle' : 'tree' })); return; }
   if (phase() === 'drawing') { act(start); return; }
   if (await ask(`用這 ${gifts.size} 份禮物開始抽籤？\n開始後就不能再登記或修改禮物。`, '開始交換')) act(start);
 };
-$('prev').onclick = () => act(() => fs.updateDoc(paths.state(db), phase() === 'done' ? { phase: 'exchange' } : { step: state.step - 1 }));
+$('prev').onclick = () => act(() => fs.updateDoc(paths.state(db), phase() === 'done' ? { phase: 'exchange', view: 'circle' } : { step: state.step - 1 }));
 
 async function removeAll(refs) {
   for (let i = 0; i < refs.length; i += 400) {
